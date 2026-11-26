@@ -1,0 +1,250 @@
+diff --git a/application/controllers/Petrolstation.php b/application/controllers/Petrolstation.php
+index 2db1e8b..7ba2cd6 100644
+--- a/application/controllers/Petrolstation.php
++++ b/application/controllers/Petrolstation.php
+@@ -24,7 +24,93 @@ class Petrolstation extends CI_Controller {
+         $CI =& get_instance();
+         $admininfo=$CI->session->userdata('admininfo');//session data check     
+         $this->role=$admininfo['role']; 
+-        $this->staff_id=$admininfo['staff_id']; 
++        $this->staff_id=$admininfo['staff_id'];
++        // HOTFIX (round 11): every page and action needs its permission, the any-table helpers are not pages, and a
++        // station or fuel entry must belong to the staff member's academies.
++        $this->mdl_common->staff_id = $this->staff_id;
++        $this->hotfix_round11_guard();
++    }
++
++    // HOTFIX (round 11). Page or action => menu slug.
++    private function hotfix_round11_guard() {
++        $method = strtolower($this->router->fetch_method());
++        $need = array(
++            'add_petrol_station' => 'add_petrol_station', 'save_petrol_station' => 'add_petrol_station', 'update_petrol_station' => 'update_petrol_station',
++            'petrolstation' => 'petrolstation', 'petrolstation_listing' => 'petrolstation',
++            'add_issue_fuel' => 'add_issue_fuel', 'save_issue_fuel' => 'add_issue_fuel', 'update_issue_fuel' => 'update_issue_fuel',
++            'issue_fuel' => 'issue_fuel', 'issue_fuel_listing' => 'issue_fuel', 'download_issue_fuel_voucher' => 'issue_fuel',
++        );
++        if (!isset($need[$method])) {
++            show_404(); // change_status, delete_row (any table), check_login, getZoneByStaffId, get_staff_by_academy_id, getAcademyList
++        }
++        $station_id = 0;
++        $issue_id = 0;
++        if ($method === 'add_petrol_station') {
++            $station_id = (int) $this->uri->segment(3);
++        } elseif ($method === 'update_petrol_station') {
++            $station_id = (int) $this->input->post('station_id');
++        } elseif (in_array($method, array('add_issue_fuel', 'download_issue_fuel_voucher'), true)) {
++            $issue_id = (int) $this->uri->segment(3);
++        } elseif ($method === 'update_issue_fuel') {
++            $issue_id = (int) $this->input->post('issue_id');
++        }
++        if (in_array($method, array('save_petrol_station', 'save_issue_fuel'), true)
++            && ((string) $this->input->post('station_id') !== '' && $method === 'save_petrol_station' || (string) $this->input->post('issue_id') !== '')) {
++            show_404(); // a new row's id comes from the table, never from the form
++        }
++        $slugs = array($need[$method]);
++        if ($method === 'add_petrol_station' && $station_id) {
++            $slugs[] = 'update_petrol_station'; // editing
++        }
++        if ($method === 'add_issue_fuel' && $issue_id) {
++            $slugs[] = 'update_issue_fuel'; // editing
++        }
++        foreach ($slugs as $slug) {
++            if (!$this->mdl_common->accessauth($slug)) {
++                $this->session->set_flashdata('error', INVALID_ROLE_MESSAGE);
++                redirect(REDIRECT_INVALID_ROLE);
++            }
++        }
++        if ($station_id || $method === 'update_petrol_station') {
++            $row = $this->db->select('academy_id')->from('petrol_station')->where('station_id', $station_id)->where('status', 1)->get()->row();
++            if (!$row || !$this->hotfix_round11_academy_ok($row->academy_id)) {
++                show_404();
++            }
++        }
++        if ($issue_id || in_array($method, array('update_issue_fuel', 'download_issue_fuel_voucher'), true)) {
++            $row = $this->db->select('ps.academy_id')->from('issue_fuel f')->join('petrol_station ps', 'ps.station_id = f.station_id')
++                ->where('f.issue_id', $issue_id)->where('f.status', 1)->get()->row();
++            if (!$row || !$this->hotfix_round11_academy_ok($row->academy_id)) {
++                show_404();
++            }
++        }
++        if (in_array($method, array('save_petrol_station', 'update_petrol_station'), true) && !$this->hotfix_round11_academy_ok($this->input->post('academy_id'))) {
++            $this->session->set_flashdata('error', 'Choose one of your academies.');
++            redirect('petrolstation/petrolstation');
++        }
++        if (in_array($method, array('save_issue_fuel', 'update_issue_fuel'), true)
++            && (!in_array((string) $this->input->post('fuel_type'), array('1', '2', '3'), true) || !in_array((string) $this->input->post('issue_type'), array('1', '2'), true))) {
++            $this->session->set_flashdata('error', 'Choose the fuel and whether it is received or issued.');
++            redirect('petrolstation/issue_fuel'); // only CI3's own values: the list put any other value into the page
++        }
++        if ($method === 'save_issue_fuel') { // update_issue_fuel does not change the station
++            $station = $this->db->select('academy_id')->from('petrol_station')->where('station_id', (int) $this->input->post('station_id'))->where('status', 1)->get()->row();
++            if (!$station || !$this->hotfix_round11_academy_ok($station->academy_id)) {
++                $this->session->set_flashdata('error', 'Choose one of your stations.');
++                redirect('petrolstation/add_issue_fuel');
++            }
++        }
++    }
++
++    // HOTFIX (round 11): the staff member's academy ids, or null for admins (no limit).
++    private function hotfix_round11_academies() {
++        $list = $this->get_staff_by_academy_id();
++        return $list === false ? null : array_map('intval', explode(',', (string) $list));
++    }
++
++    private function hotfix_round11_academy_ok($academy_id) {
++        $ids = $this->hotfix_round11_academies();
++        return $ids === null || in_array((int) $academy_id, $ids, true);
+     }
+ 
+     public function check_login(){
+@@ -77,7 +163,7 @@ class Petrolstation extends CI_Controller {
+ 
+     public function save_petrol_station() {
+          $data=array(
+-			'station_id' => @$this->input->post('station_id'),
++			// HOTFIX (round 11): no station_id from the form on a new station
+ 			'zone_id' => @$this->input->post('zone_id'),
+ 			'academy_id' => @$this->input->post('academy_id'),
+ 			'station' => @$this->input->post('station'),
+@@ -153,7 +239,7 @@ class Petrolstation extends CI_Controller {
+ 			}
+ 	    
+ 	    if($this->input->post('academy_id')!=''){
+-			$academy_id = $this->input->post('academy_id');
++			$academy_id = (int) $this->input->post('academy_id'); // HOTFIX (round 11)
+     		$sql .= ' AND academy_id ="'.$academy_id.'"';
+ 		}
+ 
+@@ -183,13 +269,13 @@ class Petrolstation extends CI_Controller {
+ 
+                     $arr[] = array(
+ 						$i,
+-                        $zone_name,
+-						$academy_name,
+-						$row->station,
+-						$row->capacity,
+-                        $row->contact_no,
+-                        $row->opening_bal,
+-                        $row->opening_meter,
++                        htmlspecialchars((string) $zone_name), // HOTFIX (round 11): escaped
++						htmlspecialchars((string) $academy_name),
++						htmlspecialchars((string) $row->station),
++						htmlspecialchars((string) $row->capacity),
++                        htmlspecialchars((string) $row->contact_no),
++                        htmlspecialchars((string) $row->opening_bal),
++                        htmlspecialchars((string) $row->opening_meter),
+                         $row->added_date,
+ 						$edit_link
+ 					);
+@@ -220,7 +306,7 @@ class Petrolstation extends CI_Controller {
+             redirect(REDIRECT_INVALID_ROLE); 
+         }
+         
+-        $issue_id = $this->uri->segment(3);
++        $issue_id = (int) $this->uri->segment(3); // HOTFIX (round 11)
+         $row = $this->mdl_common->custom_query_for_row('SELECT * FROM issue_fuel WHERE status=1 AND issue_id="' . $issue_id . '"');
+         $data['row'] = '';
+         if ($row['num_rows']) {
+@@ -256,7 +342,7 @@ class Petrolstation extends CI_Controller {
+ 
+     public function save_issue_fuel() {
+         $data = array(
+-            'issue_id' => @$this->input->post('issue_id'),
++            // HOTFIX (round 11): no issue_id from the form on a new entry
+             'station_id' => @$this->input->post('station_id'),
+             'issue_type' => @$this->input->post('issue_type'),
+             'fuel_type' => @$this->input->post('fuel_type'),
+@@ -338,6 +424,10 @@ class Petrolstation extends CI_Controller {
+ 
+    public function issue_fuel_listing() {
+         $sql = "SELECT * FROM issue_fuel WHERE status=1";
++        $hotfix_ids = $this->hotfix_round11_academies(); // HOTFIX (round 11): only the staff member's stations
++        if ($hotfix_ids !== null) {
++            $sql .= ' AND station_id IN (SELECT station_id FROM petrol_station WHERE academy_id IN('.implode(',', $hotfix_ids ?: array(0)).'))';
++        }
+ 
+         /*$academy_id_str = $this->get_staff_by_academy_id();
+         if ($academy_id_str) {
+@@ -387,11 +477,11 @@ class Petrolstation extends CI_Controller {
+ 
+                 $arr[] = array(
+                     $i,
+-                    $station,
+-                    isset($issue_type_map[$row->issue_type]) ? $issue_type_map[$row->issue_type] : $row->issue_type,
+-                    isset($fuel_type_map[$row->fuel_type]) ? $fuel_type_map[$row->fuel_type] : $row->fuel_type,
+-                    $row->issue_to,
+-                    $row->odo_meter_reading,
++                    htmlspecialchars((string) $station), // HOTFIX (round 11): escaped
++                    isset($issue_type_map[$row->issue_type]) ? $issue_type_map[$row->issue_type] : htmlspecialchars((string) $row->issue_type),
++                    isset($fuel_type_map[$row->fuel_type]) ? $fuel_type_map[$row->fuel_type] : htmlspecialchars((string) $row->fuel_type),
++                    htmlspecialchars((string) $row->issue_to),
++                    htmlspecialchars((string) $row->odo_meter_reading),
+                     $row->added_date,
+                     $action_links
+                 );
+diff --git a/application/views/admin/petrolstation_management/add_issue_fuel.php b/application/views/admin/petrolstation_management/add_issue_fuel.php
+index 10c4298..59f2bcf 100644
+--- a/application/views/admin/petrolstation_management/add_issue_fuel.php
++++ b/application/views/admin/petrolstation_management/add_issue_fuel.php
+@@ -49,7 +49,7 @@
+                                     <select name="station_id" id="station_id" class="form-control" required>
+                                         <option value="">Select Station</option>
+                                         <?php foreach($station as $rrow): ?>
+-                                            <option value="<?php echo $rrow->station_id; ?>" <?php echo isset($row->station_id) && $rrow->station_id == $row->station_id ? 'selected' : ''; ?>><?php echo $rrow->station; ?></option>
++                                            <option value="<?php echo $rrow->station_id; ?>" <?php echo isset($row->station_id) && $rrow->station_id == $row->station_id ? 'selected' : ''; ?>><?php echo htmlspecialchars((string) $rrow->station); /* HOTFIX (round 11) */ ?></option>
+                                         <?php endforeach; ?>
+                                     </select>
+                                 </div>
+@@ -160,7 +160,7 @@
+                                     <select name="vehicle_id" id="vehicle_id" class="form-control">
+                                         <option value="">Select Vehicle</option>
+                                         <?php foreach($vehicle as $vdata): ?>
+-                                            <option value="<?php echo $vdata->vehicle_id; ?>" <?php echo isset($row->vehicle_id) && $vdata->vehicle_id == $row->vehicle_id ? 'selected' : ''; ?>><?php echo $vdata->rc_number; ?></option>
++                                            <option value="<?php echo $vdata->vehicle_id; ?>" <?php echo isset($row->vehicle_id) && $vdata->vehicle_id == $row->vehicle_id ? 'selected' : ''; ?>><?php echo htmlspecialchars((string) $vdata->rc_number); ?></option>
+                                         <?php endforeach; ?>
+                                     </select>
+                                 </div>
+@@ -172,7 +172,7 @@
+                                     <select name="generator_id" id="generator_id" class="form-control">
+                                         <option value="">Select Generator</option>
+                                         <?php foreach($generators as $gdata): ?>
+-                                            <option value="<?php echo $gdata->id; ?>" <?php echo isset($row->generator_id) && $gdata->id == $row->generator_id ? 'selected' : ''; ?>><?php echo $gdata->engine_no  . ' (' . $gdata->academy . ')'; ?></option>
++                                            <option value="<?php echo $gdata->id; ?>" <?php echo isset($row->generator_id) && $gdata->id == $row->generator_id ? 'selected' : ''; ?>><?php echo htmlspecialchars($gdata->engine_no  . ' (' . $gdata->academy . ')'); ?></option>
+                                         <?php endforeach; ?>
+                                     </select>
+                                 </div>
+@@ -184,7 +184,7 @@
+                                     <select name="att_type_id" id="att_type_id" class="form-control">
+                                         <option value="">Select Other Type</option>
+                                         <?php foreach($attendance_type as $odata): ?>
+-                                            <option value="<?php echo $odata->att_type_id; ?>" <?php echo isset($row->att_type_id) && $odata->att_type_id == $row->att_type_id ? 'selected' : ''; ?>><?php echo $odata->att_type; ?></option>
++                                            <option value="<?php echo $odata->att_type_id; ?>" <?php echo isset($row->att_type_id) && $odata->att_type_id == $row->att_type_id ? 'selected' : ''; ?>><?php echo htmlspecialchars((string) $odata->att_type); ?></option>
+                                         <?php endforeach; ?>
+                                     </select>
+                                 </div>
+diff --git a/application/views/admin/petrolstation_management/add_petrol_station.php b/application/views/admin/petrolstation_management/add_petrol_station.php
+index 905c1f3..2874aff 100644
+--- a/application/views/admin/petrolstation_management/add_petrol_station.php
++++ b/application/views/admin/petrolstation_management/add_petrol_station.php
+@@ -72,7 +72,7 @@
+                                             <option value="">Select Academy</option>
+                                                 <?php 
+                                                     foreach($academy AS $arow){?>
+-                                                    <option value="<?php echo $arow->academy_id;?>" <?php if(isset($row->academy_id) && $arow->academy_id==$row->academy_id){ echo 'selected';}?>><?php echo $arow->academy;?></option>
++                                                    <option value="<?php echo $arow->academy_id;?>" <?php if(isset($row->academy_id) && $arow->academy_id==$row->academy_id){ echo 'selected';}?>><?php echo htmlspecialchars((string) $arow->academy); /* HOTFIX (round 11) */ ?></option>
+                                                 <?php }?>
+                                             </select>
+                                             
+diff --git a/application/views/admin/petrolstation_management/petrolstation.php b/application/views/admin/petrolstation_management/petrolstation.php
+index 713bd0a..9ca1209 100644
+--- a/application/views/admin/petrolstation_management/petrolstation.php
++++ b/application/views/admin/petrolstation_management/petrolstation.php
+@@ -35,7 +35,7 @@
+                                     <select id="academy_id" style="width:100%;">
+         								<option value="">Select Academy</option>
+         								<?php if(!empty($academy)){foreach($academy AS $key=>$val){?>
+-        								<option value="<?php echo $key;?>"><?php echo $val;?></option>
++        								<option value="<?php echo (int) $key;?>"><?php echo htmlspecialchars((string) $val); /* HOTFIX (round 11) */ ?></option>
+         								<?php }}?>
+         							</select>
+                                     <?php // echo '<pre>'; print_r($vehicles); echo '</pre>';?>

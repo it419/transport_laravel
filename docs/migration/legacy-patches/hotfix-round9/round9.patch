@@ -1,0 +1,483 @@
+diff --git a/application/controllers/Specialtour.php b/application/controllers/Specialtour.php
+index ba888ae..305bd29 100644
+--- a/application/controllers/Specialtour.php
++++ b/application/controllers/Specialtour.php
+@@ -26,7 +26,78 @@ class Specialtour extends CI_Controller {
+ 		$CI =& get_instance();
+ 		$admininfo=$CI->session->userdata('admininfo');	
+ 		$this->role=$admininfo['role'];
+-		$this->staff_id=$admininfo['staff_id'];	
++		$this->staff_id=$admininfo['staff_id'];
++		// HOTFIX (round 9): every page and action needs its permission, helpers are not pages, and a tour must be one of
++		// the staff member's academies; approved tours cannot be changed.
++		$this->mdl_common->staff_id = $this->staff_id;
++		$this->hotfix_round9_guard();
++	}
++
++	// HOTFIX (round 9). Page or action => menu slug.
++	private function hotfix_round9_guard() {
++		$method = strtolower($this->router->fetch_method());
++		$need = array(
++			'add_tour' => 'add_tour', 'save_tour' => 'add_tour', 'update_tour' => 'update_tour',
++			'tour' => 'tour', 'tour_listing' => 'tour', 'csv_download' => 'tour', 'pdf_download' => 'tour',
++			'view_tour' => 'view_tour', 'verify_tour' => 'verify_tour', 'change_status' => 'delete_tour',
++		);
++		if (!isset($need[$method])) {
++			show_404(); // check_login, getAcademyList, get_staff_by_academy_id, do_multi_upload are helpers, not pages
++		}
++		$tour_id = 0;
++		if (in_array($method, array('add_tour', 'view_tour', 'verify_tour'), true)) {
++			$tour_id = (int) $this->uri->segment(3);
++		} elseif ($method === 'update_tour') {
++			$tour_id = (int) $this->input->post('tour_id');
++		} elseif ($method === 'change_status') {
++			// Only the list's own links: specialtour/change_status/tour/tour/tour_id/<0|1>/<id>.
++			if ($this->uri->segment(3) !== 'tour' || $this->uri->segment(4) !== 'tour' || $this->uri->segment(5) !== 'tour_id'
++				|| !in_array((string) $this->uri->segment(6), array('0', '1'), true)) {
++				show_404();
++			}
++			$tour_id = (int) $this->uri->segment(7);
++		}
++		if ($method === 'verify_tour' && !in_array((string) $this->uri->segment(4), array('0', '1'), true)) {
++			show_404();
++		}
++		if ($method === 'save_tour' && (string) $this->input->post('tour_id') !== '') {
++			show_404(); // a new tour's id comes from the table, never from the form
++		}
++		$slugs = array($need[$method]);
++		if ($method === 'add_tour' && $tour_id) {
++			$slugs[] = 'update_tour'; // editing
++		}
++		foreach ($slugs as $slug) {
++			if (!$this->mdl_common->accessauth($slug)) {
++				$this->session->set_flashdata('error', INVALID_ROLE_MESSAGE);
++				redirect(REDIRECT_INVALID_ROLE);
++			}
++		}
++		if (in_array($method, array('add_tour', 'update_tour', 'verify_tour', 'change_status', 'view_tour'), true) && ($tour_id || $method !== 'add_tour')) {
++			$row = $this->db->select('academy_id, approved, status')->from('tour')->where('tour_id', $tour_id)->get()->row();
++			if (!$row || !$this->hotfix_round9_academy_ok($row->academy_id) || ((int) $row->status !== 1 && $method !== 'change_status')) {
++				show_404();
++			}
++			if (in_array($method, array('add_tour', 'update_tour', 'change_status'), true) && (int) $row->approved === 1) {
++				$this->session->set_flashdata('error', 'Approved tours cannot be changed.');
++				redirect('specialtour/view_tour/'.$tour_id);
++			}
++		}
++		if (in_array($method, array('save_tour', 'update_tour'), true) && !$this->hotfix_round9_academy_ok($this->input->post('academy_id'))) {
++			$this->session->set_flashdata('error', 'Choose one of your academies.');
++			redirect('specialtour/tour');
++		}
++	}
++
++	// HOTFIX (round 9): the staff member's academy ids, or null for admins (no limit).
++	private function hotfix_round9_academies() {
++		$list = $this->get_staff_by_academy_id();
++		return $list === false ? null : array_map('intval', explode(',', (string) $list));
++	}
++
++	private function hotfix_round9_academy_ok($academy_id) {
++		$ids = $this->hotfix_round9_academies();
++		return $ids === null || in_array((int) $academy_id, $ids, true);
+ 	}
+ 	
+ 	public function check_login(){
+@@ -82,8 +153,7 @@ class Specialtour extends CI_Controller {
+ 	}
+ 
+ 	public function save_tour() {
+-		error_reporting(E_ALL); 
+-        ini_set('display_errors', 1);
++		// HOTFIX (round 9): no PHP errors shown on the page.
+ 		$data = $this->mdl_common->custom_query_for_row('SELECT tour_id FROM tour WHERE tour_id="'.(int)$this->input->post('tour_id').'"');
+ 	    
+ 	    $file_type = 'jpg|png|pdf|jpeg';
+@@ -92,6 +162,10 @@ class Specialtour extends CI_Controller {
+ 		}else{
+ 			$tour_document = '';
+ 		}
++		if ($tour_document === false || $tour_document === '') { // HOTFIX (round 9): the document is required and must upload
++			$this->session->set_flashdata('error', 'The document could not be uploaded (JPG, PNG or PDF). The tour was not saved.');
++			redirect('specialtour/add_tour');
++		}
+ 	     
+         $data=array(
+             'tour_id' => @$this->input->post('tour_id'),
+@@ -119,6 +193,7 @@ class Specialtour extends CI_Controller {
+ 			'approved' => 0
+         );
+         
++        unset($data['tour_id']); // HOTFIX (round 9)
+         if($this->mdl_common->insert_record('tour',$data)){
+ 			$this->session->set_flashdata('success', 'Record saved successfully');
+ 			redirect('specialtour/tour'); 
+@@ -142,19 +217,18 @@ class Specialtour extends CI_Controller {
+         }
+         
+         $file_type = 'jpg|png|pdf|jpeg';
+-        if (!empty($_FILES['tour_document']['name'])) {
+-            $tour_document = $this->do_multi_upload('tour_document', 'tour_document', $file_type, null);
+-        } else {
+-            // If no new document is uploaded, keep the existing one
+-            $tour_document = '';
+-        }
++        // HOTFIX (round 9): the new document is uploaded once, below (it was uploaded twice).
+         
+         if(!empty($_FILES['tour_document']['name'])){
+ 	        $file_type='jpg|png|pdf|jpeg';
+ 		    $tour_document=$this->do_multi_upload('tour_document','tour_document',$file_type,null);
+-		    $this->upload->delete('tour_document/'.$_POST['old_tour_document']);
++		    // HOTFIX (round 9): the old file is kept; the form named it, so deleting it could remove any file.
+ 	    }else{
+-	        $tour_document=$this->input->post('old_tour_document');
++	        $tour_document=$this->db->select('tour_document')->from('tour')->where('tour_id', $tour_id)->get()->row('tour_document'); // HOTFIX (round 9): from the tour, not the form
++	    }
++	    if ($tour_document === false) { // HOTFIX (round 9): a failed upload changes nothing
++	        $this->session->set_flashdata('error', 'The new document could not be uploaded (JPG, PNG or PDF). Nothing was changed.');
++	        redirect('specialtour/add_tour/'.$tour_id);
+ 	    }
+         
+         $data=array(
+@@ -217,13 +291,13 @@ class Specialtour extends CI_Controller {
+ 			}
+ 	    
+ 	    if($this->input->post('academy_id')!=''){
+-				$academy_id = $this->input->post('academy_id');
++				$academy_id = (int) $this->input->post('academy_id'); // HOTFIX (round 9)
+     		    $sql .= ' AND academy_id ="'.$academy_id.'"';
+ 			}
+ 
+ 		if($this->input->post('year')!='' && $this->input->post('month')){
+-				$year = $this->input->post('year');
+-				$month = $this->input->post('month');
++				$year = (int) $this->input->post('year'); // HOTFIX (round 9)
++				$month = sprintf('%02d', min(12, max(1, (int) $this->input->post('month'))));
+ 				$fromdate = $year.'-'.$month.'-01';
+ 				$todate = $year.'-'.$month.'-31';
+ 				$sql .= ' AND added_date BETWEEN "'.$fromdate.'" AND "'.$todate.'"';
+@@ -290,14 +364,14 @@ class Specialtour extends CI_Controller {
+ 				   
+ 					$arr[] = array(
+ 						$i,
+-						$academy_name,
+-						$tour_type.$approved,
+-						$row->from_tour,
+-						$row->to_tour,
+-						$row->vehicle_no,
+-						$row->distance,
+-						$row->vendor,
+-						$row->vendor_account,
++						htmlspecialchars((string) $academy_name), // HOTFIX (round 9): escaped
++						htmlspecialchars((string) $tour_type).$approved,
++						htmlspecialchars((string) $row->from_tour),
++						htmlspecialchars((string) $row->to_tour),
++						htmlspecialchars((string) $row->vehicle_no),
++						htmlspecialchars((string) $row->distance),
++						htmlspecialchars((string) $row->vendor),
++						htmlspecialchars((string) $row->vendor_account),
+ 						$row->added_date,
+ 						$edit_link.$action.$status
+ 					);
+@@ -357,8 +431,8 @@ class Specialtour extends CI_Controller {
+ 		//error_reporting(E_ALL); 
+ 		//ini_set('display_errors', 1);
+ 
+-		$tour_id = $this->uri->segment(3);
+-        $approved = $this->uri->segment(4);
++		$tour_id = (int) $this->uri->segment(3); // HOTFIX (round 9)
++        $approved = (int) $this->uri->segment(4);
+         
+         $where['tour_id'] = $tour_id;
+         $data['approved'] = $approved;
+@@ -386,17 +460,21 @@ class Specialtour extends CI_Controller {
+ 
+ 	public function csv_download() {
+ 		$sql = "SELECT * FROM tour WHERE status=1";
++		$hotfix_ids = $this->hotfix_round9_academies(); // HOTFIX (round 9): only the staff member's academies
++		if ($hotfix_ids !== null) {
++			$sql .= ' AND academy_id IN('.implode(',', $hotfix_ids ?: array(0)).')';
++		}
+ 
+ 		if($this->input->get('year')!='' && $this->input->get('month')!=''){
+-			$year = $this->input->get('year');
+-			$month = $this->input->get('month');
++			$year = (int) $this->input->get('year'); // HOTFIX (round 9)
++			$month = sprintf('%02d', min(12, max(1, (int) $this->input->get('month'))));
+ 			$fromdate = $year.'-'.$month.'-01';
+ 			$todate = $year.'-'.$month.'-31';
+ 		    $sql .= ' AND added_date BETWEEN "'.$fromdate.'" AND "'.$todate.'"';
+ 		}
+ 
+ 		if($this->input->get('academy_id')!=''){
+-				$academy_id = $this->input->get('academy_id');
++				$academy_id = (int) $this->input->get('academy_id'); // HOTFIX (round 9)
+     		    $sql .= ' AND academy_id ="'.$academy_id.'"';
+ 			}
+ 
+@@ -576,17 +654,21 @@ class Specialtour extends CI_Controller {
+ 		    </tr>';
+ 		    
+ 		   $sql = "SELECT * FROM tour WHERE status=1";
++		$hotfix_ids = $this->hotfix_round9_academies(); // HOTFIX (round 9): only the staff member's academies
++		if ($hotfix_ids !== null) {
++			$sql .= ' AND academy_id IN('.implode(',', $hotfix_ids ?: array(0)).')';
++		}
+ 
+ 		   if($this->input->get('year')!='' && $this->input->get('month')!=''){
+-				$year = $this->input->get('year');
+-				$month = $this->input->get('month');
++				$year = (int) $this->input->get('year'); // HOTFIX (round 9)
++				$month = sprintf('%02d', min(12, max(1, (int) $this->input->get('month'))));
+ 				$fromdate = $year.'-'.$month.'-01';
+ 				$todate = $year.'-'.$month.'-31';
+ 				$sql .= ' AND added_date BETWEEN "'.$fromdate.'" AND "'.$todate.'"';
+ 			}
+ 
+ 			if($this->input->get('academy_id')!=''){
+-				$sql .= ' AND academy_id='.$this->input->get('academy_id');
++				$sql .= ' AND academy_id='.(int) $this->input->get('academy_id'); // HOTFIX (round 9)
+ 			}
+ 
+ 			$result = $this->mdl_common->custom_query_for_result($sql);
+@@ -624,23 +706,23 @@ class Specialtour extends CI_Controller {
+ 
+ 				$content .= '<tr>
+     				    <td>'.$i.'</td>
+-    				    <td>'.$academy.'</td>
+-    				    <td>'.$row->from_tour.'</td>
+-						<td>'.$row->to_tour.'</td>
+-						<td>'.$tour_type.'</td>
+-						<td>'.$row->from_date.'</td>
+-						<td>'.$row->to_date.'</td>
+-    				    <td>'.$row->vehicle_no.'</td>
+-    				    <td>'.$row->distance.'</td>
+-    				    <td>'.$row->seat_capacity.'</td>
+-    				    <td>'.$row->vendor.'</td>
+-    				    <td>'.$row->vendor_contact.'</td>
+-    				    <td>'.$bank_name.'</td>
+-    				    <td>'.$row->vendor_account.'</td>
+-    				    <td>'.$row->vendor_ifsc.'</td>
+-                        <td>'.$row->vendor_branch.'</td>
+-						<td>'.$row->amount.'</td>
+-						<td>'.$row->added_date.'</td>
++    				    <td>'.htmlspecialchars((string) $academy).'</td>
++    				    <td>'.htmlspecialchars((string) $row->from_tour).'</td>
++						<td>'.htmlspecialchars((string) $row->to_tour).'</td>
++						<td>'.htmlspecialchars((string) $tour_type).'</td>
++						<td>'.htmlspecialchars((string) $row->from_date).'</td>
++						<td>'.htmlspecialchars((string) $row->to_date).'</td>
++    				    <td>'.htmlspecialchars((string) $row->vehicle_no).'</td>
++    				    <td>'.htmlspecialchars((string) $row->distance).'</td>
++    				    <td>'.htmlspecialchars((string) $row->seat_capacity).'</td>
++    				    <td>'.htmlspecialchars((string) $row->vendor).'</td>
++    				    <td>'.htmlspecialchars((string) $row->vendor_contact).'</td>
++    				    <td>'.htmlspecialchars((string) $bank_name).'</td>
++    				    <td>'.htmlspecialchars((string) $row->vendor_account).'</td>
++    				    <td>'.htmlspecialchars((string) $row->vendor_ifsc).'</td>
++                        <td>'.htmlspecialchars((string) $row->vendor_branch).'</td>
++						<td>'.htmlspecialchars((string) $row->amount).'</td>
++						<td>'.htmlspecialchars((string) $row->added_date).'</td>
+ 						<td>'.$approved.'</td>
+     				    </tr>';
+ 			             $i++;
+diff --git a/application/views/admin/specialtour_management/add_tour.php b/application/views/admin/specialtour_management/add_tour.php
+index eaf1d40..96ac83c 100644
+--- a/application/views/admin/specialtour_management/add_tour.php
++++ b/application/views/admin/specialtour_management/add_tour.php
+@@ -51,7 +51,7 @@
+ 									       <option value="">Select Academy</option>
+ 									           <?php 
+ 									               foreach($academy AS $arow){?>
+-										          <option value="<?php echo $arow->academy_id;?>" <?php if(isset($row->academy_id) && $arow->academy_id==$row->academy_id){ echo 'selected';}?>><?php echo $arow->academy;?></option>
++										          <option value="<?php echo $arow->academy_id;?>" <?php if(isset($row->academy_id) && $arow->academy_id==$row->academy_id){ echo 'selected';}?>><?php echo htmlspecialchars((string) $arow->academy); /* HOTFIX (round 9) */ ?></option>
+ 										      <?php }?>
+         								</select>
+         								
+@@ -135,7 +135,7 @@
+ 									       <option value="">Select Tour Type</option>
+ 									           <?php 
+ 									               foreach($tour_type AS $trow){?>
+-										          <option value="<?php echo $trow->type_id;?>" <?php if(isset($row->type_id) && $trow->type_id==$row->type_id){ echo 'selected';}?>><?php echo $trow->tour_type;?></option>
++										          <option value="<?php echo $trow->type_id;?>" <?php if(isset($row->type_id) && $trow->type_id==$row->type_id){ echo 'selected';}?>><?php echo htmlspecialchars((string) $trow->tour_type); ?></option>
+ 										      <?php }?>
+         								</select>
+         								
+@@ -331,7 +331,7 @@
+ 											foreach($bank_name as $brow) { ?>
+ 												<option value="<?php echo $brow->id; ?>" 
+ 													<?php if(isset($row->id) && $brow->id == $row->id) { echo 'selected'; } ?>>
+-													<?php echo $brow->bank_name; ?>
++													<?php echo htmlspecialchars((string) $brow->bank_name); /* HOTFIX (round 9) */ ?>
+ 												</option>
+ 										<?php } ?>
+ 									</select>
+diff --git a/application/views/admin/specialtour_management/tour.php b/application/views/admin/specialtour_management/tour.php
+index d97b320..b7ca5c5 100644
+--- a/application/views/admin/specialtour_management/tour.php
++++ b/application/views/admin/specialtour_management/tour.php
+@@ -61,7 +61,7 @@
+ 								<select id="academy_id" class="form-control">
+ 								    <option value="">Select Academy</option>
+ 								    <?php foreach($academy AS $key=>$val){?>
+-								    <option value="<?php echo $key;?>"><?php echo $val;?></option>
++								    <option value="<?php echo (int) $key;?>"><?php echo htmlspecialchars((string) $val); /* HOTFIX (round 9) */ ?></option>
+ 								    <?php } ?>
+ 								</select> 
+ 								<?php //echo '<pre>'; print_r($key); echo '</pre>';?>
+diff --git a/application/views/admin/specialtour_management/view_tour.php b/application/views/admin/specialtour_management/view_tour.php
+index e9d54db..aedca26 100644
+--- a/application/views/admin/specialtour_management/view_tour.php
++++ b/application/views/admin/specialtour_management/view_tour.php
+@@ -50,7 +50,7 @@
+ 						    <div class="form-group">
+ 								<?php echo form_label('Select Academy', 'inputDefault', array('class' => 'col-md-3 control-label'));?>
+ 								<div class="col-md-3">
+-							        <?php if($acdata!=''){ echo $acdata->academy;}else{ echo 'NA';} ?>
++							        <?php if($acdata!=''){ echo htmlspecialchars((string) $acdata->academy); /* HOTFIX (round 9) */}else{ echo 'NA';} ?>
+ 								    
+ 								</div>
+ 							</div>
+@@ -61,7 +61,7 @@
+ 								    <?php 
+ 									$from_date='';
+ 									if(isset($row->from_date) && $row->from_date!=''){
+-									    $from_date = $row->from_date;
++									    $from_date = htmlspecialchars((string) $row->from_date); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $from_date;?>
+ 								</div>
+@@ -73,7 +73,7 @@
+ 								    <?php 
+ 									$to_date='';
+ 									if(isset($row->to_date) && $row->to_date!=''){
+-									    $to_date = $row->to_date;
++									    $to_date = htmlspecialchars((string) $row->to_date); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $to_date;?>
+ 								</div>
+@@ -83,7 +83,7 @@
+ 								<?php echo form_label('Tour Type', 'inputDefault', array('class' => 'col-md-3 control-label'));?>
+ 								<div class="col-md-3">
+ 							        <?php foreach($tour_type AS $prow){?>
+-								        <?php if(isset($row->type_id) && $prow->type_id==$row->type_id){ echo $prow->tour_type;}?>
++								        <?php if(isset($row->type_id) && $prow->type_id==$row->type_id){ echo htmlspecialchars((string) $prow->tour_type);}?>
+ 								    <?php }?>
+ 								    
+ 								</div>
+@@ -95,7 +95,7 @@
+ 								    <?php 
+ 									$from_tour='';
+ 									if(isset($row->from_tour) && $row->from_tour!=''){
+-									    $from_tour = $row->from_tour;
++									    $from_tour = htmlspecialchars((string) $row->from_tour); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $from_tour;?>
+ 								</div>
+@@ -107,7 +107,7 @@
+ 								    <?php 
+ 									$to_tour='';
+ 									if(isset($row->to_tour) && $row->to_tour!=''){
+-									    $to_tour = $row->to_tour;
++									    $to_tour = htmlspecialchars((string) $row->to_tour); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $to_tour;?>
+ 								</div>
+@@ -119,7 +119,7 @@
+ 								    <?php 
+ 									$distance='';
+ 									if(isset($row->distance) && $row->distance!=''){
+-									    $distance = $row->distance;
++									    $distance = htmlspecialchars((string) $row->distance); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $distance;?>
+ 								</div>
+@@ -131,7 +131,7 @@
+ 								    <?php 
+ 									$vehicle_no='';
+ 									if(isset($row->vehicle_no) && $row->vehicle_no!=''){
+-									    $vehicle_no = $row->vehicle_no;
++									    $vehicle_no = htmlspecialchars((string) $row->vehicle_no); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $vehicle_no;?>
+ 								</div>
+@@ -143,7 +143,7 @@
+ 								    <?php 
+ 									$seat_capacity='';
+ 									if(isset($row->seat_capacity) && $row->seat_capacity!=''){
+-									    $seat_capacity = $row->seat_capacity;
++									    $seat_capacity = htmlspecialchars((string) $row->seat_capacity); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $seat_capacity;?>
+ 								</div>
+@@ -155,7 +155,7 @@
+ 								    <?php 
+ 									$vendor='';
+ 									if(isset($row->vendor) && $row->vendor!=''){
+-									    $vendor = $row->vendor;
++									    $vendor = htmlspecialchars((string) $row->vendor); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $vendor;?>
+ 								</div>
+@@ -167,7 +167,7 @@
+ 								    <?php 
+ 									$vendor_contact='';
+ 									if(isset($row->vendor_contact) && $row->vendor_contact!=''){
+-									    $vendor_contact = $row->vendor_contact;
++									    $vendor_contact = htmlspecialchars((string) $row->vendor_contact); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $vendor_contact;?>
+ 								</div>
+@@ -177,7 +177,7 @@
+ 								<?php echo form_label('Vendor Bank', 'inputDefault', array('class' => 'col-md-3 control-label'));?>
+ 								<div class="col-md-3">
+ 							        <?php foreach($bank_name AS $brow){?>
+-								        <?php if(isset($row->vendor_bank_id) && $brow->id==$row->vendor_bank_id){ echo $brow->bank_name;}?>
++								        <?php if(isset($row->vendor_bank_id) && $brow->id==$row->vendor_bank_id){ echo htmlspecialchars((string) $brow->bank_name);}?>
+ 								    <?php }?>
+ 								    
+ 								</div>
+@@ -189,7 +189,7 @@
+ 								    <?php 
+ 									$vendor_account='';
+ 									if(isset($row->vendor_account) && $row->vendor_account!=''){
+-									    $vendor_account = $row->vendor_account;
++									    $vendor_account = htmlspecialchars((string) $row->vendor_account); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $vendor_account;?>
+ 								</div>
+@@ -201,7 +201,7 @@
+ 								    <?php 
+ 									$vendor_ifsc='';
+ 									if(isset($row->vendor_ifsc) && $row->vendor_ifsc!=''){
+-									    $vendor_ifsc = $row->vendor_ifsc;
++									    $vendor_ifsc = htmlspecialchars((string) $row->vendor_ifsc); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $vendor_ifsc;?>
+ 								</div>
+@@ -213,7 +213,7 @@
+ 								    <?php 
+ 									$vendor_branch='';
+ 									if(isset($row->vendor_branch) && $row->vendor_branch!=''){
+-									    $vendor_branch = $row->vendor_branch;
++									    $vendor_branch = htmlspecialchars((string) $row->vendor_branch); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $vendor_branch;?>
+ 								</div>
+@@ -225,7 +225,7 @@
+ 								    <?php 
+ 									$amount='';
+ 									if(isset($row->amount) && $row->amount!=''){
+-									    $amount = $row->amount;
++									    $amount = htmlspecialchars((string) $row->amount); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $amount;?>
+ 								</div>
+@@ -237,7 +237,7 @@
+ 								    <?php 
+ 									$remarks='';
+ 									if(isset($row->remarks) && $row->remarks!=''){
+-									    $remarks = $row->remarks;
++									    $remarks = htmlspecialchars((string) $row->remarks); // HOTFIX (round 9)
+ 									}?>
+ 								    <?php echo $remarks;?>
+ 								</div>

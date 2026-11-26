@@ -1,0 +1,107 @@
+--- a/application/controllers/Adminlogin.php
++++ b/application/controllers/Adminlogin.php
+@@ -131,14 +131,29 @@
+ 			$this->form_validation->set_message('verifyUser_2','Enter valid phone or OTP.');
+ 			return false ;
+ 		}
+-		if(empty($otp)){
++		// HOTFIX (OTP zero): a used OTP used to be stored as 0, so "0" logged anyone in.
++		// Accept only the 6-digit codes sent_otp() generates, never all zeros.
++		if(!preg_match('/^[0-9]{6}$/', $otp) || (int)$otp === 0){
+ 			$this->form_validation->set_message('verifyUser_2','Please enter a valid OTP.');
++			return false;
+ 		}
+ 
+ 		$remember_me=$this->input->post('remember_me');
+ 		$this->load->model('LoginModel');
+ 
+ 		$admin_nos = $this->config->item('admin_nos');
++
++		// HOTFIX (OTP brute force): check one code at a time per account (MySQL named lock, released when
++		// the request ends) and burn the pending OTP after 3 wrong codes, so codes can't be guessed.
++		$otp_target = in_array($phone, $admin_nos) ? 'staff_1' : 'phone_' . $phone;
++		$otp_fail_key = 'otp_fail_' . md5($otp_target);
++		$this->load->driver('cache', array('adapter' => 'file'));
++		$otp_lock = $this->db->query('SELECT GET_LOCK(?, 10) AS l', array('otp_verify_' . md5($otp_target)))->row();
++		if (!$otp_lock || (int) $otp_lock->l !== 1) {
++			$this->form_validation->set_message('verifyUser_2','Please try again.');
++			return false;
++		}
++
+ 		if(in_array($phone, $admin_nos)){
+ 			$query = $this->db->query("SELECT * FROM `staff` WHERE `staff_id` = 1 AND `login_otp` = ?", array($otp));
+ 		}else{
+@@ -150,8 +165,9 @@
+ 			$staff_id = $result->staff_id;
+ 
+ 			$where = array('staff_id'=> $result->staff_id);
+-			$data = array('login_otp'=>"");
++			$data = array('login_otp'=>NULL); // HOTFIX (OTP zero): NULL never matches, "" was stored as 0
+ 			$this->mdl_common->update('staff',$where,$data);
++			$this->cache->file->delete($otp_fail_key); // HOTFIX (OTP brute force)
+ 
+ 			//echo $this->db->last_query(); die;
+ 			$query2 = $this->db->query("SELECT id,slug FROM `roles` WHERE id = ?", array($result->role_id));
+@@ -219,7 +235,21 @@
+ 				redirect('adminlogin');
+ 			}
+ 		}else{
+-			$this->form_validation->set_message('verifyUser_2','Invalid OTP.');
++			// HOTFIX (OTP brute force): count wrong codes; on the 3rd, burn the pending OTP. If the cache
++			// folder isn't writable the count can't be kept, so burn at once (fail closed).
++			$fails = $this->cache->file->is_supported() ? (int) $this->cache->file->get($otp_fail_key) + 1 : 3;
++			if ($fails >= 3) {
++				if (in_array($phone, $admin_nos)) {
++					$this->db->query('UPDATE `staff` SET `login_otp` = NULL WHERE `staff_id` = 1');
++				} else {
++					$this->db->query('UPDATE `staff` SET `login_otp` = NULL WHERE `mobile_number` = ?', array($phone));
++				}
++				$this->cache->file->delete($otp_fail_key);
++				$this->form_validation->set_message('verifyUser_2','Invalid OTP. Please request a new OTP.');
++			} else {
++				$this->cache->file->save($otp_fail_key, $fails, 900);
++				$this->form_validation->set_message('verifyUser_2','Invalid OTP.');
++			}
+ 			return false ;
+ 		}
+ 		
+--- a/application/controllers/Ajax.php
++++ b/application/controllers/Ajax.php
+@@ -2375,6 +2375,23 @@
+ 			if($query->num_rows()>0){
+ 				$result = $query->row();
+ 				if($result->status == 1){
++					// HOTFIX (OTP brute force): at most 5 OTPs per number per hour (status 3 = too many).
++					// A new OTP also resets the wrong-code count kept by Adminlogin::verifyUser_2.
++					$this->load->driver('cache', array('adapter' => 'file'));
++					$otp_target = in_array($phone, $admin_nos) ? 'staff_1' : 'phone_' . $phone;
++					$send_key = 'otp_send_' . md5($otp_target);
++					$sends = $this->cache->file->get($send_key);
++					if (!is_array($sends) || $sends['until'] < time()) {
++						$sends = array('n' => 0, 'until' => time() + 3600);
++					}
++					if ($sends['n'] >= 5) {
++						echo json_encode(array('status' => 3));
++						exit();
++					}
++					$sends['n']++;
++					$this->cache->file->save($send_key, $sends, max(1, $sends['until'] - time()));
++					$this->cache->file->delete('otp_fail_' . md5($otp_target));
++
+ 					$where = array('staff_id'=> $result->staff_id);
+ 					$data = array('login_otp'=>$otp);
+ 					$this->mdl_common->update('staff',$where,$data);
+@@ -2401,7 +2418,12 @@
+ 		$characters = '0123456789';
+ 		$characters_length = strlen($characters);
+ 		for ($i = 0; $i < $length; $i++) {
+-			$otp .= $characters[rand(0, $characters_length - 1)];
++			$otp .= $characters[random_int(0, $characters_length - 1)];
++		}
++		// HOTFIX (OTP zero): never issue a code that equals 0, and keep 6 digits (no leading zero,
++		// because login_otp is an INT column and would drop it).
++		if ($otp[0] === '0') {
++			return $this->generate_otp($length);
+ 		}
+ 		return $otp;
+ 	}		

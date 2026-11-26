@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <testsuite name="Browser">
+            <directory>tests/Browser</directory>
+        </testsuite>
+        <testsuite name="EndToEnd">
+            <directory>tests/EndToEnd</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="LEGACY_UPLOADS_DRIVER" value="local"/>
+        <env name="MAP_TILES" value=""/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="BROADCAST_CONNECTION" value="null"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="DB_CONNECTION" value="mysql" force="true"/>
+        <env name="DB_DATABASE" value="transport2_test" force="true"/>
+        <env name="DB_URL" value=""/>
+        <env name="LEGACY_ATTENDANCE_DB" value="attendance_tks_test" force="true"/>
+        <env name="LEGACY_GPS_DB" value="gps_platform_test" force="true"/>
+        <env name="GOOGLE_MAPS_KEY" value="" force="true"/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="APP_URL" value="https://localhost" force="true"/>
+        <env name="LEGACY_URL" value="https://legacy.test/transport/" force="true"/>
+        <env name="SSO_SHARED_SECRET" value="test-secret-0123456789abcdef0123456789abcdef0123456789abcdef" force="true"/>
+        <env name="WHATSAPP_INSTANCE_ID" value="instance-test" force="true"/>
+        <env name="WHATSAPP_TOKEN" value="token-test" force="true"/>
+        <env name="PULSE_ENABLED" value="false"/>
+        <env name="TELESCOPE_ENABLED" value="false"/>
+        <env name="NIGHTWATCH_ENABLED" value="false"/>
+    </php>
+</phpunit>

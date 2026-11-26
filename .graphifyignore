@@ -1,0 +1,40 @@
+# secrets
+legacy/application/config/
+legacy/application/firebase/
+*.bak
+.env
+
+# personal data (documents, photos, face images, sessions)
+uploads/
+student-uploads/
+known_faces/
+ci_sessions/
+sql_cache/
+tmp/
+
+# third-party / framework / noise
+vendor/
+legacy/system/
+venv/
+node_modules/
+user_guide/
+legacy/assets/
+legacy/application/cache/
+legacy/application/logs/
+*.sql
+legacy/application/libraries/tcpdf/
+legacy/application/libraries/tcpdf-old/
+legacy/application/libraries/stripe-php/
+legacy/application/third_party/
+storage/
+bootstrap/cache/
+public/build/
+
+# dead backup controllers
+legacy/application/controllers/0117_Staff.php
+legacy/application/controllers/0220-Admin.php
+legacy/application/controllers/*_[0-9]*.php
+legacy/application/controllers/*-[0-9]*.php
+legacy/application/controllers/Dailyattendence1005.php
+legacy/application/controllers/Pointsystem10-08.php
+legacy/application/controllers/Price++.php

@@ -1,0 +1,509 @@
+diff --git a/application/controllers/Map.php b/application/controllers/Map.php
+index 44f347c..9f5d8f3 100644
+--- a/application/controllers/Map.php
++++ b/application/controllers/Map.php
+@@ -14,6 +14,40 @@ class Map extends CI_Controller {
+         $admininfo=$CI->session->userdata('admininfo');//session data check     
+         $this->role=$admininfo['role']; 
+         $this->staff_id=$admininfo['staff_id'];
++        // HOTFIX (round 8): every data feed needs its page's permission; staff see only their academies.
++        $this->mdl_common->staff_id = $this->staff_id;
++        $this->hotfix_round8_guard();
++    }
++
++    // HOTFIX (round 8). Feed => menu slugs (any one is enough). The two helpers are not pages.
++    private function hotfix_round8_guard() {
++        $method = strtolower($this->router->fetch_method());
++        if (in_array($method, array('check_login', 'get_staff_by_academy_id'), true)) {
++            show_404();
++        }
++        $need = array(
++            'map_data' => 'map', 'get_vehicles_by_academy' => 'map',
++            'academy_heatmap_data' => 'academy_heatmap', 'academy_heatmap_students' => 'academy_heatmap', 'get_saved_schools' => 'academy_heatmap',
++            'leg_route_cached' => 'map|academy_heatmap|view_vehicle_wise_route',
++        );
++        if (!isset($need[$method])) {
++            return;
++        }
++        foreach (explode('|', $need[$method]) as $slug) {
++            if ($this->mdl_common->accessauth($slug)) {
++                return;
++            }
++        }
++        header('HTTP/1.1 403 Forbidden');
++        header('Content-Type: application/json');
++        echo json_encode(array());
++        exit;
++    }
++
++    // HOTFIX (round 8): the staff member's academy ids, or null for admins (no limit).
++    private function hotfix_round8_academies() {
++        $list = $this->get_staff_by_academy_id();
++        return $list === false ? null : array_map('intval', explode(',', (string) $list));
+     }
+ 
+     public function map() {
+@@ -71,6 +105,13 @@ class Map extends CI_Controller {
+     public function map_data() {
+         $academy_ids = $this->input->post('academy_id');
+         $vehicle_id = (int)$this->input->post('vehicle_id');
++        $allowed = $this->hotfix_round8_academies(); // HOTFIX (round 8)
++        if ($allowed !== null) {
++            $academy_ids = is_array($academy_ids) ? array_values(array_intersect(array_map('intval', $academy_ids), $allowed)) : array();
++            if ($vehicle_id && !in_array((int) $this->db->select('academy_id')->from('vehicle')->where('vehicle_id', $vehicle_id)->get()->row('academy_id'), $allowed, true)) {
++                $vehicle_id = 0;
++            }
++        }
+         $acc_lat =  array();
+         $acc_long =  array();
+         $acc_name =  array();
+@@ -284,7 +325,15 @@ class Map extends CI_Controller {
+     }
+ 
+     public function get_vehicles_by_academy() {
+-        $academyId = $this->input->post('academy_id');
++        $academyId = array_map('intval', (array) $this->input->post('academy_id')); // HOTFIX (round 8)
++        $allowed = $this->hotfix_round8_academies();
++        if ($allowed !== null) {
++            $academyId = array_values(array_intersect($academyId, $allowed));
++        }
++        if (empty($academyId)) {
++            echo json_encode(array());
++            return;
++        }
+         // Query to fetch vehicles based on the academy ID
+         $sql = "SELECT vehicle_id, rc_number FROM vehicle WHERE academy_id in ?";
+         $query = $this->db->query($sql, array($academyId));
+@@ -299,7 +348,8 @@ class Map extends CI_Controller {
+             $this->session->set_flashdata('error', INVALID_ROLE_MESSAGE);
+             redirect(REDIRECT_INVALID_ROLE);
+         }
+-        $acas = $this->mdl_common->custom_query_for_result('SELECT academy_id, academy FROM academy WHERE status = 1 ORDER BY academy ASC');
++        $allowed = $this->hotfix_round8_academies(); // HOTFIX (round 8)
++        $acas = $this->mdl_common->custom_query_for_result('SELECT academy_id, academy FROM academy WHERE status = 1'.($allowed !== null ? ' AND academy_id IN('.implode(',', $allowed ?: array(0)).')' : '').' ORDER BY academy ASC');
+         $data['academies']   = $acas['num_rows'] > 0 ? $acas['result'] : array();
+         $data['map_api_key'] = $this->config->item('MAP_API_KEY');
+         $this->load->view('admin/map_management/academy_heatmap_view', $data);
+@@ -312,6 +362,13 @@ class Map extends CI_Controller {
+         $academy_id_str = $this->get_staff_by_academy_id();
+         $zone_ids       = $this->input->post('zone_ids');
+         $academy_ids    = $this->input->post('academy_ids');
++        $allowed = $this->hotfix_round8_academies(); // HOTFIX (round 8)
++        if ($allowed !== null && !empty($academy_ids)) { // none posted: CI3's own limit below applies
++            $academy_ids = array_values(array_intersect(array_map('intval', (array) $academy_ids), $allowed));
++            if (empty($academy_ids)) {
++                $academy_ids = array(0); // only academies outside the staff member's: show nothing
++            }
++        }
+ 
+         // Step 1: get latest route_id per vehicle from route_apk (same source as
+         // view_vehicle_wise_route). Date-bounded to current FY so the scan is small.
+@@ -587,7 +644,7 @@ class Map extends CI_Controller {
+              FROM students_route_apk sra
+              JOIN route_apk r  ON r.route_id  = sra.route_id
+              JOIN vehicle   v  ON v.vehicle_id = r.vehicle_id
+-             WHERE sra.st_rt_id IN('.implode(',', $id_parts).')'
++             WHERE sra.st_rt_id IN('.implode(',', $id_parts).')'.(($allowed = $this->hotfix_round8_academies()) !== null ? ' AND r.academy_id IN('.implode(',', $allowed ?: array(0)).')' : '') // HOTFIX (round 8)
+         );
+         if(!$rows_result['num_rows']) { header('Content-Type: application/json'); echo json_encode(array()); return; }
+ 
+diff --git a/application/controllers/Student.php b/application/controllers/Student.php
+index e99b0c0..9eed54a 100644
+--- a/application/controllers/Student.php
++++ b/application/controllers/Student.php
+@@ -24,7 +24,48 @@ class Student extends CI_Controller {
+         $CI =& get_instance();
+         $admininfo=$CI->session->userdata('admininfo');//session data check     
+         $this->role=$admininfo['role']; 
+-        $this->staff_id=$admininfo['staff_id']; 
++        $this->staff_id=$admininfo['staff_id'];
++        // HOTFIX (round 8): the route-map feeds need a map permission (they had none).
++        $this->mdl_common->staff_id = $this->staff_id;
++        $hotfix_round8 = array('get_vehicle_wise_route_ajax' => 'view_vehicle_wise_route', 'leg_route_cached' => 'map|academy_heatmap|view_vehicle_wise_route|km_wise_route|view_route_wise_students', 'save_school_from_map' => 'academy_heatmap');
++        $hotfix_method = strtolower($this->router->fetch_method());
++        if (isset($hotfix_round8[$hotfix_method])) {
++            $hotfix_ok = false;
++            foreach (explode('|', $hotfix_round8[$hotfix_method]) as $slug) {
++                $hotfix_ok = $hotfix_ok || $this->mdl_common->accessauth($slug);
++            }
++            if (!$hotfix_ok) {
++                header('HTTP/1.1 403 Forbidden');
++                header('Content-Type: application/json');
++                echo json_encode(array('success' => false, 'message' => INVALID_ROLE_MESSAGE));
++                exit;
++            }
++        }
++    }
++
++    // HOTFIX (round 8): the staff member's academy ids (null = admin, no limit), and checks on what belongs to them.
++    private function hotfix_round8_academy_ids() {
++        if ($this->role == 'admin') {
++            return null;
++        }
++        return array_map('intval', array_keys($this->getAcademyList() ?: array()));
++    }
++
++    private function hotfix_round8_academy_ok($academy_id) {
++        $ids = $this->hotfix_round8_academy_ids();
++        return $ids === null || in_array((int) $academy_id, $ids, true);
++    }
++
++    private function hotfix_round8_vehicle_ok($vehicle_id) {
++        return $this->hotfix_round8_academy_ok($this->db->select('academy_id')->from('vehicle')->where('vehicle_id', (int) $vehicle_id)->get()->row('academy_id'));
++    }
++
++    private function hotfix_round8_stop_ok($st_rt_id) {
++        return $this->hotfix_round8_academy_ok($this->db->select('r.academy_id')->from('students_route_apk s')->join('route_apk r', 'r.route_id = s.route_id')->where('s.st_rt_id', (int) $st_rt_id)->get()->row('academy_id'));
++    }
++
++    private function hotfix_round8_student_ok($student_id) {
++        return $this->hotfix_round8_academy_ok($this->db->select('academy_id')->from('students')->where('id', (int) $student_id)->get()->row('academy_id'));
+     }
+ 
+     public function check_login(){
+@@ -2062,6 +2103,10 @@ class Student extends CI_Controller {
+ 		if (!empty($vehicle_id)) {
+ 			$where .= " AND r.vehicle_id = " . intval($vehicle_id);
+ 		}
++		if ($this->role != 'admin') { // HOTFIX (round 8): only the staff member's academies
++			$hotfix_list = $this->getAcademyList();
++			$where .= ' AND r.academy_id IN (' . implode(',', array_map('intval', array_keys($hotfix_list ?: array(0 => 0)))) . ')';
++		}
+ 
+ 		$sql = "
+ 			SELECT
+@@ -2389,6 +2434,10 @@ class Student extends CI_Controller {
+ 			echo json_encode(['success' => false, 'message' => 'Invalid parameters']);
+ 			return;
+ 		}
++		if (($vehicle_id && !$this->hotfix_round8_vehicle_ok($vehicle_id)) || ($st_rt_id && !$this->hotfix_round8_stop_ok($st_rt_id))) { // HOTFIX (round 8)
++			echo json_encode(['success' => false, 'message' => 'Unauthorized']);
++			return;
++		}
+ 
+ 		// Helper: scan a route's stops for a student by adm_no
+ 		$searchRoute = function($route_id) use ($adm_no) {
+@@ -2461,12 +2510,8 @@ class Student extends CI_Controller {
+ 			echo json_encode([
+ 				'success' => false,
+ 				'message' => 'Student not found',
+-				'debug'   => [
+-					'received'      => ['st_rt_id' => $st_rt_id, 'adm_no' => $adm_no, 'vehicle_id' => $vehicle_id],
+-					'full_stop_row' => $fullRow,
+-					'all_routes_for_vehicle' => $this->mdl_common->custom_query_for_result(
+-						"SELECT route_id, status, added_date FROM route_apk WHERE vehicle_id = $vehicle_id ORDER BY route_id DESC LIMIT 5"
+-					)['result'] ?? [],
++				'debug'   => [ // HOTFIX (round 8): no database rows in the reply
++					'received'      => ['st_rt_id' => $st_rt_id, 'vehicle_id' => $vehicle_id],
+ 				]
+ 			]);
+ 			return;
+@@ -2500,6 +2545,10 @@ class Student extends CI_Controller {
+ 			echo json_encode(['results' => []]);
+ 			return;
+ 		}
++		$hotfix_ids = $this->hotfix_round8_academy_ids(); // HOTFIX (round 8): students of the staff member's academies only
++		if ($hotfix_ids !== null) {
++			$this->db->where_in('academy_id', $hotfix_ids ?: array(0));
++		}
+ 		$this->db->select('id, adm_no, student_name')
+ 		         ->where('status', 1)
+ 		         ->group_start()
+@@ -2522,7 +2571,7 @@ class Student extends CI_Controller {
+ 		}
+ 
+ 		$vehicle_id = intval($this->input->post('vehicle_id'));
+-		if (!$vehicle_id) {
++		if (!$vehicle_id || !$this->hotfix_round8_vehicle_ok($vehicle_id)) { // HOTFIX (round 8): only the staff member's vehicles
+ 			echo json_encode(['success' => true, 'students' => [], 'stoppages' => []]);
+ 			return;
+ 		}
+@@ -2568,6 +2617,10 @@ class Student extends CI_Controller {
+ 			echo json_encode(['success' => false, 'message' => 'Invalid parameters']);
+ 			return;
+ 		}
++		if (!$this->hotfix_round8_vehicle_ok($vehicle_id) || !$this->hotfix_round8_stop_ok($st_rt_id) || !$this->hotfix_round8_student_ok($student_db_id)) { // HOTFIX (round 8)
++			echo json_encode(['success' => false, 'message' => 'Unauthorized']);
++			return;
++		}
+ 
+ 		$student = $this->db
+ 			->select('id, adm_no, student_name, dist, academy_id, student_id')
+diff --git a/application/views/admin/map_management/map_view.php b/application/views/admin/map_management/map_view.php
+index d22b53f..8ea61a7 100644
+--- a/application/views/admin/map_management/map_view.php
++++ b/application/views/admin/map_management/map_view.php
+@@ -38,7 +38,7 @@
+         							<select id="academy_id" name="academy_id" class="form-control" required multiple>
+         								<option value="">Select Academy</option>
+         								<?php if(!empty($academies)){foreach($academies AS $arow){?>
+-        								        <option value="<?php echo $arow->academy_id;?>" <?php if(isset($row->academy_id) && $row->academy_id==$arow->academy_id){ echo 'selected="selected"';}?>><?php echo $arow->academy;?></option>
++        								        <option value="<?php echo $arow->academy_id;?>" <?php if(isset($row->academy_id) && $row->academy_id==$arow->academy_id){ echo 'selected="selected"';}?>><?php echo htmlspecialchars((string) $arow->academy); /* HOTFIX (round 8) */ ?></option>
+         								    <?php }}?>
+         							</select>
+     							</div>
+@@ -46,7 +46,7 @@
+         							<select id="vehicle_id" name="vehicle_id" class="form-control" required>
+         								<option value="">Select Vehicle</option>
+         								<?php if(!empty($vehicles)){foreach($vehicles AS $vrow){?>
+-        								    <option value="<?php echo $vrow->vehicle_id;?>"><?php echo $vrow->rc_number;?></option>
++        								    <option value="<?php echo (int) $vrow->vehicle_id;?>"><?php echo htmlspecialchars((string) $vrow->rc_number); /* HOTFIX (round 8) */ ?></option>
+         								<?php }}?>
+         							</select>
+     							</div>
+@@ -462,7 +462,7 @@
+                     $('#vehicle_id').append('<option value="">Select Vehicle</option>');
+                     // Append new options
+                     $.each(response, function(key, value) {
+-                        $('#vehicle_id').append('<option value="' + value.vehicle_id + '">' + value.rc_number + '</option>');
++                        $('#vehicle_id').append('<option value="' + parseInt(value.vehicle_id, 10) + '">' + $('<div>').text(value.rc_number).html() + '</option>');
+                     });
+                 },
+                 error: function(xhr, status, error) {
+diff --git a/application/views/admin/map_management/academy_heatmap_view.php b/application/views/admin/map_management/academy_heatmap_view.php
+index 17a6103..156237f 100644
+--- a/application/views/admin/map_management/academy_heatmap_view.php
++++ b/application/views/admin/map_management/academy_heatmap_view.php
+@@ -139,6 +139,9 @@ $(document).ready(function () {
+     var BASE_URL = '<?php echo base_url(); ?>';
+ 
+     // ── School pin SVG (building icon) ───────────────────────────────────
++    // HOTFIX (round 8): student and stop names come from the database; never put them into HTML as is.
++    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
++
+     function schoolIcon(fill) {
+         fill = fill || '#2980b9';
+         var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34">' +
+@@ -217,7 +220,7 @@ $(document).ready(function () {
+                 var content =
+                     '<div style="font-family:sans-serif;padding:8px 12px;min-width:230px;max-width:270px;">' +
+                     '<div style="font-size:13px;font-weight:700;color:#27ae60;margin-bottom:3px;">' +
+-                        '&#127979; ' + sch.school_name +
++                        '&#127979; ' + esc(sch.school_name) +
+                     '</div>' +
+                     '<div style="font-size:11px;color:#7f8c8d;margin-top:4px;">&#128337; ' + distStr + ' from map center</div>' +
+                     boardSelectHtml(sch.id, sch.affiliated_board) +
+@@ -701,14 +704,14 @@ $(document).ready(function () {
+                 content =
+                     '<div style="font-family:sans-serif;padding:8px 12px;min-width:210px;max-width:260px;">' +
+                     '<div style="background:#e74c3c;padding:8px 12px;border-radius:4px 4px 0 0;margin:-8px -12px 8px;">' +
+-                        '<div style="font-size:13px;font-weight:700;color:#fff;">&#128100; ' + st.student_name + '</div>' +
+-                        '<div style="font-size:10px;color:rgba(255,255,255,0.8);margin-top:2px;">' + (st.academy || '') + '</div>' +
++                        '<div style="font-size:13px;font-weight:700;color:#fff;">&#128100; ' + esc(st.student_name) + '</div>' +
++                        '<div style="font-size:10px;color:rgba(255,255,255,0.8);margin-top:2px;">' + esc(st.academy || '') + '</div>' +
+                     '</div>' +
+                     '<table style="width:100%;border-collapse:collapse;font-size:11px;">' +
+-                        '<tr><td style="color:#999;padding:2px 0;width:70px;">Adm No</td><td style="color:#333;font-weight:600;">' + (st.adm_no || '—') + '</td></tr>' +
+-                        '<tr><td style="color:#999;padding:2px 0;">Father</td><td style="color:#333;">' + (st.father_name || '—') + '</td></tr>' +
+-                        (st.mobile_no ? '<tr><td style="color:#999;padding:2px 0;">Mobile</td><td style="color:#333;">' + st.mobile_no + '</td></tr>' : '') +
+-                        (st.stoppage_village ? '<tr><td style="color:#999;padding:2px 0;">Village</td><td style="color:#333;">' + st.stoppage_village + '</td></tr>' : '') +
++                        '<tr><td style="color:#999;padding:2px 0;width:70px;">Adm No</td><td style="color:#333;font-weight:600;">' + esc(st.adm_no || '—') + '</td></tr>' +
++                        '<tr><td style="color:#999;padding:2px 0;">Father</td><td style="color:#333;">' + esc(st.father_name || '—') + '</td></tr>' +
++                        (st.mobile_no ? '<tr><td style="color:#999;padding:2px 0;">Mobile</td><td style="color:#333;">' + esc(st.mobile_no) + '</td></tr>' : '') +
++                        (st.stoppage_village ? '<tr><td style="color:#999;padding:2px 0;">Village</td><td style="color:#333;">' + esc(st.stoppage_village) + '</td></tr>' : '') +
+                     '</table></div>';
+             } else {
+                 var rows = '';
+@@ -716,16 +719,16 @@ $(document).ready(function () {
+                     rows +=
+                         '<tr style="background:' + (i % 2 ? '#f9f9f9' : '#fff') + ';">' +
+                         '<td style="padding:3px 8px;font-size:10px;color:#aaa;">'  + (i + 1) + '</td>' +
+-                        '<td style="padding:3px 8px;font-size:11px;color:#222;">'  + (st.student_name || '—') + '</td>' +
+-                        '<td style="padding:3px 8px;font-size:11px;color:#888;">'  + (st.adm_no || '—') + '</td>' +
+-                        '<td style="padding:3px 8px;font-size:11px;color:#aaa;white-space:nowrap;">' + (st.stoppage_village || '') + '</td>' +
++                        '<td style="padding:3px 8px;font-size:11px;color:#222;">'  + esc(st.student_name || '—') + '</td>' +
++                        '<td style="padding:3px 8px;font-size:11px;color:#888;">'  + esc(st.adm_no || '—') + '</td>' +
++                        '<td style="padding:3px 8px;font-size:11px;color:#aaa;white-space:nowrap;">' + esc(st.stoppage_village || '') + '</td>' +
+                         '</tr>';
+                 });
+                 content =
+                     '<div style="font-family:sans-serif;min-width:270px;max-width:330px;">' +
+                     '<div style="background:#e74c3c;padding:8px 12px;border-radius:4px 4px 0 0;">' +
+                         '<div style="font-size:13px;font-weight:700;color:#fff;">&#128100; ' + count + ' Students at this location</div>' +
+-                        '<div style="font-size:10px;color:rgba(255,255,255,0.8);margin-top:2px;">' + (grp.students[0].academy || '') + '</div>' +
++                        '<div style="font-size:10px;color:rgba(255,255,255,0.8);margin-top:2px;">' + esc(grp.students[0].academy || '') + '</div>' +
+                     '</div>' +
+                     '<div style="max-height:220px;overflow-y:auto;">' +
+                     '<table style="width:100%;border-collapse:collapse;">' +
+@@ -790,11 +793,11 @@ $(document).ready(function () {
+         iw.setContent(
+             '<div style="font-family:sans-serif;min-width:230px;max-width:290px;">' +
+             '<div style="background:#e74c3c;padding:9px 12px;border-radius:4px 4px 0 0;">' +
+-                '<div style="font-size:13px;font-weight:700;color:#fff;margin-bottom:2px;">' + nearest.stoppage_name +
++                '<div style="font-size:13px;font-weight:700;color:#fff;margin-bottom:2px;">' + esc(nearest.stoppage_name) +
+                     (stops.length > 1 ? ' <span style="font-size:10px;font-weight:400;opacity:.8;">(+' + (stops.length - 1) + ' nearby)</span>' : '') +
+                 '</div>' +
+                 '<div style="font-size:11px;color:rgba(255,255,255,0.82);">' +
+-                    (nearest.academy || '') + (vehicles.length ? ' &bull; ' + vehicles.join(', ') : '') +
++                    esc(nearest.academy || '') + (vehicles.length ? ' &bull; ' + esc(vehicles.join(', ')) : '') +
+                 '</div>' +
+             '</div>' +
+             '<div style="padding:8px 12px;border-bottom:1px solid #eee;display:flex;align-items:baseline;gap:5px;">' +
+@@ -816,9 +819,9 @@ $(document).ready(function () {
+                 students.forEach(function(st, i) {
+                     rows += '<tr style="background:' + (i%2 ? '#f9f9f9':'#fff') + ';">' +
+                         '<td style="padding:3px 7px;font-size:11px;color:#aaa;">' + (i+1) + '</td>' +
+-                        '<td style="padding:3px 7px;font-size:11px;color:#222;">' + (st.name||'—') + '</td>' +
+-                        '<td style="padding:3px 7px;font-size:11px;color:#888;">' + (st.adm_no||'—') + '</td>' +
+-                        '<td style="padding:3px 7px;font-size:11px;color:#3498db;white-space:nowrap;">' + (st.rc_number||'—') + '</td>' +
++                        '<td style="padding:3px 7px;font-size:11px;color:#222;">' + esc(st.name||'—') + '</td>' +
++                        '<td style="padding:3px 7px;font-size:11px;color:#888;">' + esc(st.adm_no||'—') + '</td>' +
++                        '<td style="padding:3px 7px;font-size:11px;color:#3498db;white-space:nowrap;">' + esc(st.rc_number||'—') + '</td>' +
+                     '</tr>';
+                 });
+             } else {
+@@ -942,7 +945,7 @@ $(document).ready(function () {
+                         content:
+                             '<div style="font-family:sans-serif;padding:6px 10px;min-width:170px;">' +
+                             '<div style="font-size:13px;font-weight:700;color:#8e44ad;margin-bottom:6px;">' +
+-                                '<i class="fa fa-graduation-cap" style="margin-right:5px;"></i>' + a.academy +
++                                '<i class="fa fa-graduation-cap" style="margin-right:5px;"></i>' + esc(a.academy) +
+                             '</div>' +
+                             '<div style="display:flex;align-items:baseline;gap:5px;">' +
+                                 '<span style="font-size:30px;font-weight:800;color:#8e44ad;line-height:1;">' + total + '</span>' +
+diff --git a/application/views/admin/student_management/view_vehicle_wise_route.php b/application/views/admin/student_management/view_vehicle_wise_route.php
+index b1c2551..c78a5e8 100644
+--- a/application/views/admin/student_management/view_vehicle_wise_route.php
++++ b/application/views/admin/student_management/view_vehicle_wise_route.php
+@@ -149,7 +149,7 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                                     <select name="vehicle_id" id="vehicle_id" class="form-control">
+                                         <option value="">Select Vehicle</option>
+                                         <?php foreach($vehicles as $v): ?>
+-                                            <option value="<?= $v->vehicle_id ?>" data-academy="<?= $v->academy_id ?>"><?= $v->rc_number ?></option>
++                                            <option value="<?= $v->vehicle_id ?>" data-academy="<?= (int) $v->academy_id ?>"><?= htmlspecialchars((string) $v->rc_number) /* HOTFIX (round 8) */ ?></option>
+                                         <?php endforeach; ?>
+                                     </select>
+                                 </div>
+@@ -200,7 +200,7 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                                                 <select id="del_vehicle_id" class="form-control input-sm">
+                                                     <option value="">Select Vehicle</option>
+                                                     <?php foreach($vehicles as $v): ?>
+-                                                        <option value="<?= $v->vehicle_id ?>"><?= $v->rc_number ?></option>
++                                                        <option value="<?= (int) $v->vehicle_id ?>"><?= htmlspecialchars((string) $v->rc_number) /* HOTFIX (round 8) */ ?></option>
+                                                     <?php endforeach; ?>
+                                                 </select>
+                                             </div>
+@@ -222,7 +222,7 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                                                 <select id="add_vehicle_id" class="form-control input-sm">
+                                                     <option value="">Select Vehicle</option>
+                                                     <?php foreach($vehicles as $v): ?>
+-                                                        <option value="<?= $v->vehicle_id ?>"><?= $v->rc_number ?></option>
++                                                        <option value="<?= (int) $v->vehicle_id ?>"><?= htmlspecialchars((string) $v->rc_number) /* HOTFIX (round 8) */ ?></option>
+                                                     <?php endforeach; ?>
+                                                 </select>
+                                             </div>
+@@ -299,7 +299,8 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+ 
+ 
+ <script type="text/javascript">
+-    const academies = <?php echo json_encode($academy); ?>;
++    const academies = <?php echo json_encode($academy, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); /* HOTFIX (round 8) */ ?>;
++    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+ 
+     const BASE_URL = '<?php echo base_url(); ?>';
+ 
+@@ -429,7 +430,7 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                 markers.push(academyMarker);
+ 
+                 academyMarker.addListener("click", () => {
+-                    infoWindow.setContent(`<b>Academy:</b> ${a.academy}<br><b>Latitude:</b> ${a.latitude}<br><b>Longitude:</b> ${a.longitude}`);
++                    infoWindow.setContent(`<b>Academy:</b> ${esc(a.academy)}<br><b>Latitude:</b> ${a.latitude}<br><b>Longitude:</b> ${a.longitude}`);
+                     infoWindow.open(map, academyMarker);
+                 });
+ 
+@@ -659,8 +660,8 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                             clickPoly.addListener('click', function(e) {
+                                 infoWindow.setContent(
+                                     '<div style="font-family:\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#333;min-width:200px;">' +
+-                                    '<div style="font-weight:700;font-size:16px;margin-bottom:4px;color:#007bff;">' + v.rc_number + '</div>' +
+-                                    '<div style="color:#555;">' + v.academy + '</div>' +
++                                    '<div style="font-weight:700;font-size:16px;margin-bottom:4px;color:#007bff;">' + esc(v.rc_number) + '</div>' +
++                                    '<div style="color:#555;">' + esc(v.academy) + '</div>' +
+                                     '</div>'
+                                 );
+                                 infoWindow.setPosition(e.latLng);
+@@ -722,8 +723,8 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                             acadClickPoly.addListener('click', function(e) {
+                                 infoWindow.setContent(
+                                     '<div style="font-family:\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#333;min-width:200px;">' +
+-                                    '<div style="font-weight:700;font-size:16px;margin-bottom:4px;color:#007bff;">' + v.rc_number + '</div>' +
+-                                    '<div style="color:#555;">' + v.academy + '</div>' +
++                                    '<div style="font-weight:700;font-size:16px;margin-bottom:4px;color:#007bff;">' + esc(v.rc_number) + '</div>' +
++                                    '<div style="color:#555;">' + esc(v.academy) + '</div>' +
+                                     '</div>'
+                                 );
+                                 infoWindow.setPosition(e.latLng);
+@@ -782,8 +783,8 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                         parkClickPoly.addListener('click', function(e) {
+                             infoWindow.setContent(
+                                 '<div style="font-family:\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#333;min-width:200px;">' +
+-                                '<div style="font-weight:700;font-size:16px;margin-bottom:4px;color:#007bff;">' + v.rc_number + '</div>' +
+-                                '<div style="color:#555;">' + v.academy + '</div>' +
++                                '<div style="font-weight:700;font-size:16px;margin-bottom:4px;color:#007bff;">' + esc(v.rc_number) + '</div>' +
++                                '<div style="color:#555;">' + esc(v.academy) + '</div>' +
+                                 '</div>'
+                             );
+                             infoWindow.setPosition(e.latLng);
+@@ -822,9 +823,9 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                         infoWindow.setContent(`
+                             <div style="font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#333;min-width:200px;">
+                                 <div style="font-weight:600;font-size:15px;margin-bottom:6px;color:#007bff;">Parking</div>
+-                                <div style="margin-bottom:4px;"><b>Vehicle:</b> ${v.rc_number}</div>
+-                                <div style="margin-bottom:4px;"><b>Type:</b> ${v.parking.type || ''}</div>
+-                                ${v.parking.name ? `<div style="margin-bottom:4px;"><b>Name:</b> ${v.parking.name}</div>` : ''}
++                                <div style="margin-bottom:4px;"><b>Vehicle:</b> ${esc(v.rc_number)}</div>
++                                <div style="margin-bottom:4px;"><b>Type:</b> ${esc(v.parking.type || '')}</div>
++                                ${v.parking.name ? `<div style="margin-bottom:4px;"><b>Name:</b> ${esc(v.parking.name)}</div>` : ''}
+                                 <div style="margin-bottom:4px;"><b>Lat/Lng:</b> ${parkLat}, ${parkLng}</div>
+                             </div>
+                         `);
+@@ -851,7 +852,7 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                 '<div class="veh-dot" style="background:' + vobj.color + ';border-color:' + vobj.color + ';"></div>' +
+                 '<div class="veh-label">' +
+                 '<b>' + vobj.label + '</b>' +
+-                '<span style="color:#666;display:block;">' + vobj.academy + '</span>' +
++                '<span style="color:#666;display:block;">' + esc(vobj.academy) + '</span>' +
+                 '<span style="color:#888;font-size:11px;">' + vobj.stopCount + ' stops · ' + vobj.studentCount + ' students</span>' +
+                 '</div>' +
+                 '<button class="zoom-veh-btn" title="Zoom to this route" data-vid="' + vid + '">⊕</button>' +
+@@ -963,7 +964,7 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+             markers.push(marker);
+ 
+             marker.addListener("click", () => {
+-                infoWindow.setContent(`<b>Academy:</b> ${a.academy}`);
++                infoWindow.setContent(`<b>Academy:</b> ${esc(a.academy)}`);
+                 infoWindow.open(map, marker);
+             });
+ 
+@@ -994,8 +995,8 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                 <div style="max-height:200px;overflow-y:auto;">`;
+             s.students.forEach((st, index) => {
+                 studentHtml += `<div style="padding:4px 0;border-bottom:1px solid #f5f5f5;font-size:12px;">
+-                    <span style="color:#222;">${index + 1}. <b>${st.name}</b></span><br>
+-                    <span style="color:#888;">${st.admission_no} &nbsp;|&nbsp; ERP: ${st.distance ?? 0} km</span>
++                    <span style="color:#222;">${index + 1}. <b>${esc(st.name)}</b></span><br>
++                    <span style="color:#888;">${esc(st.admission_no)} &nbsp;|&nbsp; ERP: ${esc(st.distance ?? 0)} km</span>
+                 </div>`;
+             });
+             studentHtml += `</div></div>`;
+@@ -1007,9 +1008,9 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+             : '';
+         const distBadge = `<span style="background:#f0fff4;color:#276749;border-radius:3px;padding:2px 7px;font-size:11px;">${distance.toFixed(2)} km from academy</span>`;
+         return `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#333;min-width:300px;max-width:360px;">
+-            <div style="font-weight:700;font-size:15px;margin-bottom:5px;color:#1a1a2e;">${s.name}</div>
++            <div style="font-weight:700;font-size:15px;margin-bottom:5px;color:#1a1a2e;">${esc(s.name)}</div>
+             <div style="margin-bottom:6px;">${stopBadge}${distBadge}</div>
+-            <div style="font-size:12px;color:#555;margin-bottom:3px;"><b style="color:#333;">${v.rc_number}</b> &nbsp;·&nbsp; ${v.academy}</div>
++            <div style="font-size:12px;color:#555;margin-bottom:3px;"><b style="color:#333;">${esc(v.rc_number)}</b> &nbsp;·&nbsp; ${esc(v.academy)}</div>
+             <div style="font-size:11px;color:#aaa;margin-bottom:2px;">📍 ${s.lat}, ${s.lng}</div>
+             ${studentHtml}
+         </div>`;
+@@ -1164,7 +1165,7 @@ $map_api_key = $this->config->item('MAP_API_KEY');
+                     }
+                     let stoppageHtml = '<option value="">Select Stoppage</option>';
+                     res.stoppages.forEach(function(stop) {
+-                        stoppageHtml += '<option value="' + stop.st_rt_id + '">' + stop.stoppage_name + '</option>';
++                        stoppageHtml += '<option value="' + parseInt(stop.st_rt_id, 10) + '">' + esc(stop.stoppage_name) + '</option>';
+                         addStoppageMap[stop.st_rt_id] = { lat: stop.latitude, lng: stop.longitude };
+                     });
+                     $stoppageSel.html(stoppageHtml).prop('disabled', res.stoppages.length === 0);

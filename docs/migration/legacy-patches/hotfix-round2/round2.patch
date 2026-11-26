@@ -1,0 +1,183 @@
+diff -ru a/application/controllers/Formats.php b/application/controllers/Formats.php
+--- a/application/controllers/Formats.php	2026-11-12 16:29:40.197339500 +0530
++++ b/application/controllers/Formats.php	2026-11-12 16:29:40.199666300 +0530
+@@ -62,6 +62,7 @@
+ 	}
+ 	
+ 	public function save_formats() {
++	    if(!$this->mdl_common->accessauth('add_formats')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+     
+ 	    $data = $this->mdl_common->custom_query_for_row('SELECT format_id FROM format_document WHERE format_id='.(int) $this->input->post('format_id')); // HOTFIX (sql)
+ 	    //echo "<pre>"; print_r($data); die;
+@@ -148,6 +149,7 @@
+ 	}
+ 	
+ 	public function formats_listing(){
++	    if(!$this->mdl_common->accessauth('formats')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 	    $sql = "SELECT * FROM format_document WHERE status=1 ";
+ 			
+ 		if($this->input->post('search_keyword')!=''){
+@@ -213,7 +215,7 @@
+ 	
+ 	////////////////////////////////////////////////////////////////////////////
+ 	
+-	public function do_multi_upload($file_single,$folder,$file_type,$key){
++	private function do_multi_upload($file_single,$folder,$file_type,$key){
+ 			$temp = explode(".", $_FILES[$file_single]["name"]);
+ 			$newfilename = round(microtime(true)) . '.' . end($temp);
+ 			$config['file_name'] = $newfilename;
+diff -ru a/application/controllers/Interview.php b/application/controllers/Interview.php
+--- a/application/controllers/Interview.php	2026-11-12 16:29:40.209106100 +0530
++++ b/application/controllers/Interview.php	2026-11-12 16:29:40.210098800 +0530
+@@ -46,7 +46,7 @@
+     	}
+     	
+ 		$int_id = $this->uri->segment(3);
+-        $row = $this->mdl_common->custom_query_for_row('SELECT * FROM interview_candidate WHERE int_id="' . $int_id . '"');
++        $row = $this->mdl_common->custom_query_for_row('SELECT * FROM interview_candidate WHERE int_id=' . (int) $int_id); // HOTFIX (round 2)
+         $data['row'] = '';
+         if ($row['num_rows']) {
+             $data['row'] = $row['row'];
+@@ -88,7 +88,7 @@
+         if ($int_id) {
+             $this->update_interview($data, $int_id);
+         } else {
+-            $existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM interview_candidate WHERE int_id="' . $int_id . '"');
++            $existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM interview_candidate WHERE int_id=' . (int) $int_id); // HOTFIX (round 2)
+             if ($existing_record['num_rows']) {
+                 $this->session->set_flashdata('error', 'This Candidate ID already exists');
+                 redirect('interview/add_interview');
+@@ -110,6 +110,7 @@
+             redirect(REDIRECT_INVALID_ROLE); 
+         }
+     
++        if (!is_array($data)) { $data = null; $int_id = null; } // HOTFIX (round 2)
+         if (!$data) {
+             $int_id = $this->input->post('int_id');
+             $data = array(
+@@ -245,7 +246,7 @@
+ 		$int_id = $this->uri->segment(3);
+ 		$data['row'] = '';
+ 		    
+-		$icdata = $this->mdl_common->custom_query_for_row('SELECT * FROM interview_candidate WHERE 1=1 AND int_id='.$int_id);
++		$icdata = $this->mdl_common->custom_query_for_row('SELECT * FROM interview_candidate WHERE 1=1 AND int_id='.(int) $int_id); // HOTFIX (round 2)
+ 			if($icdata['num_rows']){
+ 			    $data['row'] = $icdata['row'];
+ 			}
+diff -ru a/application/controllers/Material.php b/application/controllers/Material.php
+--- a/application/controllers/Material.php	2026-11-12 16:29:40.201668300 +0530
++++ b/application/controllers/Material.php	2026-11-12 16:29:40.207270500 +0530
+@@ -57,6 +57,7 @@
+ 		}
+ 		
+         public function savematerial_type(){
++            if(!$this->mdl_common->accessauth('add_material_type')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE material_type='.$this->db->escape((string) $this->input->post('material_type'))); // HOTFIX (sql)
+ 			if($data['num_rows']){
+ 				$this->session->set_flashdata('error', 'This material type already exist');
+@@ -77,6 +78,7 @@
+ 		}
+ 		
+ 		public function updatematerial_type(){
++		    if(!$this->mdl_common->accessauth('add_material_type')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE 1=1 AND material_type='.$this->db->escape((string) $this->input->post('material_type')).' AND material_type_id !='.(int) $this->input->post('material_type_id')); // HOTFIX (sql)
+ 			//echo $this->db->last_query(); 
+ 
+@@ -111,6 +113,7 @@
+ 		}
+ 		
+ 		public function material_type_listing(){
++		    if(!$this->mdl_common->accessauth('material_type')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$check_role = check_role($this->role);
+ 			$sql = "SELECT * FROM material_type WHERE 1=1 ";
+ 			
+@@ -182,6 +185,7 @@
+ 		}
+ 		
+         public function savematerial_unit(){
++            if(!$this->mdl_common->accessauth('add_material_unit')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+             //echo '<pre>'; print_r($_POST);  echo '</pre>'; //die;
+ 			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE material_unit='.$this->db->escape((string) $this->input->post('material_unit')).' AND material_type_id ='.(int) $this->input->post('material_type_id')); // HOTFIX (sql)
+ 			if($data['num_rows']){
+@@ -204,6 +208,7 @@
+ 		}
+ 		
+ 		public function updatematerial_unit(){
++		    if(!$this->mdl_common->accessauth('add_material_unit')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE 1=1 AND material_unit='.$this->db->escape((string) $this->input->post('material_unit')).' AND material_unit_id !='.(int) $this->input->post('material_unit_id')); // HOTFIX (sql)
+ 			//echo $this->db->last_query(); 
+ 
+@@ -238,6 +243,7 @@
+ 		}
+ 		
+ 		public function material_unit_listing(){
++		    if(!$this->mdl_common->accessauth('material_unit')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$check_role = check_role($this->role);
+ 			$sql = "SELECT * FROM material_unit WHERE 1=1 ";
+ 			
+@@ -322,6 +328,7 @@
+ 		}
+ 		
+         public function savematerial(){
++            if(!$this->mdl_common->accessauth('add_material')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE material_name='.$this->db->escape((string) $this->input->post('material_name')).' AND material_type_id='.(int) $this->input->post('material_type_id').' AND material_unit_id='.(int) $this->input->post('material_unit_id').' AND material_id='.(int) $this->input->post('material_id')); // HOTFIX (sql)
+ 			if($data['num_rows']){
+ 				$this->session->set_flashdata('error', 'This material already exist');
+@@ -344,6 +351,7 @@
+ 		}
+ 		
+ 		public function updatematerial(){
++		    if(!$this->mdl_common->accessauth('add_material')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE 1=1 AND material_name='.$this->db->escape((string) $this->input->post('material_name')).' AND material_type_id='.(int) $this->input->post('material_type_id').' AND material_unit_id='.(int) $this->input->post('material_unit_id')); // HOTFIX (sql)
+ 			if($data['num_rows']){
+ 				$this->session->set_flashdata('error', 'This material already exist');
+@@ -389,6 +397,7 @@
+ 		}
+ 		
+ 		public function material_listing(){
++		    if(!$this->mdl_common->accessauth('material')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+ 			$check_role = check_role($this->role);
+ 			$sql = "SELECT * FROM material WHERE 1=1 ";
+ 			
+diff -ru a/application/controllers/ServiceSchedule.php b/application/controllers/ServiceSchedule.php
+--- a/application/controllers/ServiceSchedule.php	2026-11-12 16:29:40.214090900 +0530
++++ b/application/controllers/ServiceSchedule.php	2026-11-12 16:29:40.215090100 +0530
+@@ -151,6 +151,7 @@
+ 
+     public function due_list_listing()
+     {
++        if(!$this->mdl_common->accessauth('index')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 2)
+         $type = $this->input->post('type');
+ 
+         $workTypeMap = [
+diff -ru a/application/controllers/Strikesettlement.php b/application/controllers/Strikesettlement.php
+--- a/application/controllers/Strikesettlement.php	2026-11-12 16:29:40.212089500 +0530
++++ b/application/controllers/Strikesettlement.php	2026-11-12 16:29:40.213090400 +0530
+@@ -74,7 +74,7 @@
+ 
+     // AJAX: academies within a zone (zone -> academy cascading dropdown)
+     public function get_academies() {
+-        if(!$this->mdl_common->accessauth('strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
++        if(!$this->mdl_common->accessauth('strike_settlement') && !$this->mdl_common->accessauth('add_strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions, round 2)
+         $zone_id = (int) $this->input->post('zone_id');
+         $academies = $zone_id ? $this->get_academies_for_zone($zone_id) : [];
+         echo json_encode($academies);
+diff -ru a/application/libraries/MY_Upload.php b/application/libraries/MY_Upload.php
+--- a/application/libraries/MY_Upload.php	2026-11-12 16:29:40.194339100 +0530
++++ b/application/libraries/MY_Upload.php	2026-11-12 16:29:40.195329800 +0530
+@@ -59,6 +59,15 @@
+                 return false;
+             }
+             
++            // HOTFIX (round 2): in S3 mode CI_Upload's type check never runs; check the extension here, and never
++            // accept scripts or pages, whatever the controller allows.
++            $ext = strtolower(pathinfo($_FILES[$field]['name'], PATHINFO_EXTENSION));
++            $never = array('php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'cgi', 'pl', 'py', 'sh', 'asp', 'aspx', 'jsp', 'js', 'html', 'htm', 'xhtml', 'svg', 'shtml', 'exe', 'bat', 'cmd', 'htaccess');
++            if ($ext === '' || in_array($ext, $never, true) || ($this->allowed_types !== '*' && !in_array($ext, (array) $this->allowed_types, true))) {
++                $this->set_error('upload_invalid_filetype');
++                return false;
++            }
++
+             // Retrieve file data from $_FILES
+             $fileName = $data['file_name'];
+             $fileTmpPath = $_FILES[$field]['tmp_name'];

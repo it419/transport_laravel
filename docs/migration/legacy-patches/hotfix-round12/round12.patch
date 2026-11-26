@@ -1,0 +1,120 @@
+diff --git a/application/controllers/Vehicleroute.php b/application/controllers/Vehicleroute.php
+index bbfa75d..0b11f73 100644
+--- a/application/controllers/Vehicleroute.php
++++ b/application/controllers/Vehicleroute.php
+@@ -25,7 +25,52 @@ class Vehicleroute extends CI_Controller {
+ 			$CI =& get_instance();
+ 			$admininfo=$CI->session->userdata('admininfo');//session data check 	
+ 			$this->role=$admininfo['role'];
+-			$this->staff_id=$admininfo['staff_id'];		
++			$this->staff_id=$admininfo['staff_id'];
++			// HOTFIX (round 12): helpers are not pages, the GPS export is for admins, and a route must be one of the staff
++			// member's academies.
++			$this->mdl_common->staff_id = $this->staff_id;
++			$this->hotfix_round12_guard();
++    }
++
++    // HOTFIX (round 12). The pages check "index" themselves; the feeds are used by the vehicle screens (login is checked above).
++    private function hotfix_round12_guard() {
++        $method = strtolower($this->router->fetch_method());
++        $open = array('vehicle_route_assign', 'vehicle_route_edit', 'vehicle_route_listing', 'delete_route_assignment',
++            'get_routes_by_subtype', 'get_unassigned_routes', 'get_assigned_vehicles', 'get_replace_vehicles');
++        if ($method === 'export_route_kml') {
++            if ($this->role !== 'admin') {
++                show_404(); // every recorded GPS point of any trip, for anyone signed in
++            }
++            return;
++        }
++        if (!in_array($method, $open, true)) {
++            show_404(); // do_multi_upload (any type into any folder), getZoneByStaffId, check_login
++        }
++        if ($method === 'vehicle_route_edit') {
++            $row = $this->db->select('academy_id')->from('routes')->where('id', (int) $this->uri->segment(3))->get()->row();
++            if (!$row || !$this->hotfix_round12_academy_ok($row->academy_id)) {
++                show_404();
++            }
++        }
++        if (in_array($method, array('vehicle_route_assign', 'vehicle_route_edit'), true) && $this->input->method(TRUE) === 'POST'
++            && !$this->hotfix_round12_academy_ok($this->input->post('academy_id'))) {
++            $this->session->set_flashdata('error', 'Choose one of your academies.');
++            redirect('vehicleroute/vehicle_route_listing');
++        }
++    }
++
++    // HOTFIX (round 12): the staff member's academy ids, or null for admins (no limit).
++    private function hotfix_round12_academies() {
++        if (check_role($this->role) == 'admin') {
++            return null;
++        }
++        $rows = $this->db->select('academy_id')->from('staff_academy')->where('staff_id', (int) $this->staff_id)->where('status', 1)->get()->result();
++        return array_map(function ($r) { return (int) $r->academy_id; }, $rows);
++    }
++
++    private function hotfix_round12_academy_ok($academy_id) {
++        $ids = $this->hotfix_round12_academies();
++        return $ids === null || in_array((int) $academy_id, $ids, true);
+     }
+     public function vehicle_route_assign()
+     {
+@@ -218,6 +263,10 @@ class Vehicleroute extends CI_Controller {
+         $this->db->join('category', 'category.id = routes.vehicle_sub_type', 'left');
+         $this->db->join('vehicle_route_assignments', 'vehicle_route_assignments.route_id = routes.id', 'left');
+         $this->db->join('vehicle', 'vehicle.vehicle_id = vehicle_route_assignments.vehicle_id', 'left');
++        $hotfix_ids = $this->hotfix_round12_academies(); // HOTFIX (round 12): only the staff member's academies
++        if ($hotfix_ids !== null) {
++            $this->db->where_in('routes.academy_id', $hotfix_ids ?: array(0));
++        }
+         if (!empty($filter_academy_id)) {
+             $this->db->where_in('routes.academy_id', $filter_academy_id);
+         }
+@@ -323,7 +372,7 @@ class Vehicleroute extends CI_Controller {
+ 
+         echo '<option value="">Select Route</option>';
+         foreach ($routes as $route) {
+-            echo '<option value="'.$route->id.'">'.$route->route_name.'</option>';
++            echo '<option value="'.(int) $route->id.'">'.htmlspecialchars((string) $route->route_name).'</option>'; // HOTFIX (round 12)
+         }
+     }
+     public function get_unassigned_routes() 
+@@ -360,7 +409,7 @@ class Vehicleroute extends CI_Controller {
+ 
+         echo '<option value="">Select Route</option>';
+         foreach ($routes as $route) {
+-            echo '<option value="'.$route->id.'">'.$route->route_name.'</option>';
++            echo '<option value="'.(int) $route->id.'">'.htmlspecialchars((string) $route->route_name).'</option>'; // HOTFIX (round 12)
+         }
+     }
+ 
+@@ -390,8 +439,8 @@ class Vehicleroute extends CI_Controller {
+        echo '<option value="">Select Vehicle</option>';
+         foreach ($vehicles as $vehicle) {
+             $routeName = $vehicle->route_name ? ' (' . $vehicle->route_name . ')' : '';
+-            echo '<option value="' . $vehicle->vehicle_id . '" data-route="' . $vehicle->route_name . '">'
+-                . $vehicle->rc_number . $routeName . '</option>';
++            echo '<option value="' . (int) $vehicle->vehicle_id . '" data-route="' . htmlspecialchars((string) $vehicle->route_name) . '">' // HOTFIX (round 12)
++                . htmlspecialchars($vehicle->rc_number . $routeName) . '</option>';
+         }
+     }
+     
+diff --git a/application/views/admin/vehicle_route_management/vehicle_route_listing.php b/application/views/admin/vehicle_route_management/vehicle_route_listing.php
+index eaa9294..8a2074e 100644
+--- a/application/views/admin/vehicle_route_management/vehicle_route_listing.php
++++ b/application/views/admin/vehicle_route_management/vehicle_route_listing.php
+@@ -79,12 +79,12 @@
+                                         foreach ($routes as $route) { ?>
+                                             <tr>
+                                                 <td><?php echo $i++; ?></td>
+-                                                <td><?php echo $route->route_name; ?></td>
+-                                                <td><?php echo $route->zone_name; ?></td>
+-                                                <td><?php echo $route->academy_name; ?></td>
+-                                                <td><?php echo $route->subtype_name ?? 'N/A'; ?></td>
++                                                <td><?php echo htmlspecialchars((string) $route->route_name); /* HOTFIX (round 12) */ ?></td>
++                                                <td><?php echo htmlspecialchars((string) $route->zone_name); ?></td>
++                                                <td><?php echo htmlspecialchars((string) $route->academy_name); ?></td>
++                                                <td><?php echo htmlspecialchars((string) ($route->subtype_name ?? 'N/A')); ?></td>
+                                                 <td><?php echo date('d-m-Y H:i', strtotime($route->created_at)); ?></td>
+-                                                <td><?php echo $route->assigned_vehicle ?: '<span class="text-muted">None</span>'; ?></td>
++                                                <td><?php echo $route->assigned_vehicle ? htmlspecialchars((string) $route->assigned_vehicle) : '<span class="text-muted">None</span>'; ?></td>
+                                                 <?php if ($this->session->userdata('admininfo')['role'] === 'admin'): ?>
+                                                 <td>
+                                                     <a href="<?php echo base_url('vehicleroute/vehicle_route_edit/' . $route->id); ?>" class="btn btn-xs btn-warning">

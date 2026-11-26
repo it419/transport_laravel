@@ -1,0 +1,223 @@
+diff -ru a/application/controllers/Parkinglocation.php b/application/controllers/Parkinglocation.php
+--- a/application/controllers/Parkinglocation.php	2026-11-14 11:12:57.681962400 +0530
++++ b/application/controllers/Parkinglocation.php	2026-11-14 11:12:57.881964000 +0530
+@@ -44,10 +44,13 @@
+     }
+ 
+     public function add() {
++        if(!$this->mdl_common->accessauth('parking_location')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
+         $this->load->view('admin/parking_management/location_add');
+     }
+ 
+     public function save() {
++        if(!$this->mdl_common->accessauth('parking_location')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 3)
+         $location_name = $this->input->post('location_name');
+         $type = $this->input->post('type');
+ 
+@@ -66,11 +69,14 @@
+     }
+ 
+     public function edit($id) {
+-        $data['location'] = $this->Parkinglocation_model->get_by_id($id);
++        if(!$this->mdl_common->accessauth('parking_location')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        $data['location'] = $this->Parkinglocation_model->get_by_id((int) $id); // HOTFIX (round 3)
+         $this->load->view('admin/parking_management/location_edit', $data);
+     }
+ 
+     public function update($id) {
++        if(!$this->mdl_common->accessauth('parking_location')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 3)
+         $location_name = $this->input->post('location_name');
+         $type = $this->input->post('type');
+ 
+@@ -81,7 +87,7 @@
+             'type' => $type,
+         ];
+ 
+-        $this->Parkinglocation_model->update($id, $data);
++        $this->Parkinglocation_model->update((int) $id, $data); // HOTFIX (round 3)
+ 
+         $this->session->set_flashdata('success', 'Parking Location Updated Successfully');
+         redirect('parkinglocation/parking_location');
+@@ -89,7 +95,10 @@
+ 
+ 
+     public function delete($id) {
+-        $this->Parkinglocation_model->delete($id);
++        if(!$this->mdl_common->accessauth('parking_location')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        $in_use = $this->db->query("SELECT COUNT(*) AS c FROM vehicle_parking_assign WHERE locations LIKE ?", array('%"' . (int) $id . '"%'))->row(); // HOTFIX (round 3)
++        if ($in_use && (int) $in_use->c > 0) { $this->session->set_flashdata('error', 'This location is assigned to vehicles. Change their parking first.'); redirect('parkinglocation/parking_location'); } // HOTFIX (round 3)
++        $this->Parkinglocation_model->delete((int) $id); // HOTFIX (round 3)
+ 
+         $this->session->set_flashdata('success', 'Parking Location Deleted Successfully');
+         redirect('parkinglocation/parking_location');
+@@ -119,6 +128,7 @@
+     }
+ 
+     public function last_parking_listing() {
++        if(!$this->mdl_common->accessauth('last_parking_list')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
+         $draw   = (int)$this->input->post('draw');
+         $start  = (int)$this->input->post('start');
+         $length = (int)$this->input->post('length');
+@@ -205,8 +215,8 @@
+             redirect('parkinglocation/last_parking_list');
+         }
+ 
+-        $data['record'] = $this->Parkinglocation_model->get_last_parking_by_id($id);
+-        if (!$data['record']) {
++        $data['record'] = $this->Parkinglocation_model->get_last_parking_by_id((int) $id); // HOTFIX (round 3)
++        if (!$data['record'] || !$this->can_see_last_parking($id)) { // HOTFIX (round 3)
+             $this->session->set_flashdata('error', 'Record not found');
+             redirect('parkinglocation/last_parking_list');
+         }
+@@ -233,6 +243,10 @@
+     }
+ 
+     public function last_parking_approve($id) {
++        if(!$this->mdl_common->accessauth('last_parking_view')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 3)
++        if(!$this->can_see_last_parking($id)){ show_404(); } // HOTFIX (round 3)
++        $id = (int) $id; // HOTFIX (round 3)
+         $remarks = $this->input->post('remarks');
+         $this->Parkinglocation_model->approve_last_parking($id, $this->staff_id, $remarks);
+         $this->session->set_flashdata('success', 'Parking record approved successfully');
+@@ -240,6 +254,10 @@
+     }
+ 
+     public function last_parking_reject($id) {
++        if(!$this->mdl_common->accessauth('last_parking_view')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 3)
++        if(!$this->can_see_last_parking($id)){ show_404(); } // HOTFIX (round 3)
++        $id = (int) $id; // HOTFIX (round 3)
+         $remarks = $this->input->post('remarks');
+         $this->Parkinglocation_model->reject_last_parking($id, $this->staff_id, $remarks);
+         $this->session->set_flashdata('error', 'Parking record rejected');
+@@ -247,6 +265,9 @@
+     }
+ 
+     public function last_parking_delete($id) {
++        if(!$this->mdl_common->accessauth('last_parking_view')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        if(!$this->can_see_last_parking($id)){ show_404(); } // HOTFIX (round 3)
++        $id = (int) $id; // HOTFIX (round 3)
+         $this->Parkinglocation_model->archive_last_parking($id);
+         $this->session->set_flashdata('success', 'Record archived successfully');
+         redirect('parkinglocation/last_parking_list');
+@@ -276,6 +297,7 @@
+     }
+ 
+     public function archived_last_parking_listing() {
++        if(!$this->mdl_common->accessauth('last_parking_list')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
+         $draw   = (int)$this->input->post('draw');
+         $start  = (int)$this->input->post('start');
+         $length = (int)$this->input->post('length');
+@@ -351,6 +373,16 @@
+         ]);
+     }
+ 
++    // HOTFIX (round 3): staff who are not admins may only see and decide reports of their academies' vehicles, as the list.
++    private function can_see_last_parking($park_id) {
++        $academy_id_str = $this->get_staff_by_academy_id();
++        if (!$academy_id_str) {
++            return true;
++        }
++        $row = $this->db->query('SELECT COUNT(*) AS c FROM last_parking_apk lp JOIN vehicle_academy va ON va.vehicle_id = lp.vehicle_id AND va.status = 1 WHERE lp.park_id = ? AND va.academy_id IN (' . $academy_id_str . ')', array((int) $park_id))->row();
++        return $row && (int) $row->c > 0;
++    }
++
+     public function get_staff_by_academy_id(){
+ 		    $check_role = check_role($this->role);
+     		$result = $this->mdl_common->custom_query_for_result('SELECT * FROM staff_academy WHERE staff_id='.$this->staff_id);
+diff -ru a/application/controllers/Vehicleparking.php b/application/controllers/Vehicleparking.php
+--- a/application/controllers/Vehicleparking.php	2026-11-14 11:12:57.648818900 +0530
++++ b/application/controllers/Vehicleparking.php	2026-11-14 11:12:57.881964000 +0530
+@@ -44,6 +44,7 @@
+ 
+     public function add()
+     {
++        if(!$this->mdl_common->accessauth('vehicle_parking')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
+         $sql = "
+             SELECT vehicle.*
+             FROM vehicle
+@@ -70,11 +71,18 @@
+     }
+ 
+     public function insert() {
++        if(!$this->mdl_common->accessauth('vehicle_parking')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 3)
+         $parking_type   = $this->input->post('parking_type');
+         $locations      = $this->input->post('locations');
++        $locations      = array_values(array_unique(array_filter(array_map('intval', (array) $locations)))); // HOTFIX (round 3): ids only
++        $locations      = array_map('strval', $locations); // stored as before: ["1","32"]
++        if(!in_array($parking_type, array('fixed', 'multiple'), true) || empty($locations) || (int) $this->input->post('vehicle_id') <= 0){ show_error('Choose a vehicle, a parking type and at least one location.', 422); } // HOTFIX (round 3)
++        $taken = $this->db->query('SELECT COUNT(*) AS c FROM vehicle_parking_assign WHERE vehicle_id = ?', array((int) $this->input->post('vehicle_id')))->row(); // HOTFIX (round 3)
++        if ($taken && (int) $taken->c > 0) { show_error('This vehicle already has a parking assignment. Edit that one instead.', 422); } // HOTFIX (round 3)
+ 
+         $data = [
+-            'vehicle_id'   => $this->input->post('vehicle_id'),
++            'vehicle_id'   => (int) $this->input->post('vehicle_id'), // HOTFIX (round 3)
+             'parking_type' => $parking_type,
+             'locations'    => json_encode($locations),
+             'created_at'   => date('Y-m-d H:i:s'),
+@@ -86,7 +94,9 @@
+ 
+     public function edit($id) 
+     {
+-        $vehicle_parking = $this->Vehicleparking_model->get($id);
++        if(!$this->mdl_common->accessauth('vehicle_parking')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        $vehicle_parking = $this->Vehicleparking_model->get((int) $id); // HOTFIX (round 3)
++        if(!$vehicle_parking){ show_404(); } // HOTFIX (round 3)
+ 
+         $sql = "
+             SELECT vehicle.*
+@@ -94,7 +104,7 @@
+             WHERE vehicle.vehicle_id NOT IN (
+                 SELECT vehicle_id 
+                 FROM vehicle_parking_assign
+-                WHERE id != {$vehicle_parking->id}
++                WHERE id != ".(int) $vehicle_parking->id."
+             )
+             AND status = 1
+             GROUP BY vehicle.vehicle_id
+@@ -119,22 +129,30 @@
+ 
+ 
+     public function update($id) {
++        if(!$this->mdl_common->accessauth('vehicle_parking')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 3)
+         $parking_type   = $this->input->post('parking_type');
+         $locations      = $this->input->post('locations');
++        $locations      = array_values(array_unique(array_filter(array_map('intval', (array) $locations)))); // HOTFIX (round 3): ids only
++        $locations      = array_map('strval', $locations); // stored as before: ["1","32"]
++        if(!in_array($parking_type, array('fixed', 'multiple'), true) || empty($locations) || (int) $this->input->post('vehicle_id') <= 0){ show_error('Choose a vehicle, a parking type and at least one location.', 422); } // HOTFIX (round 3)
++        $taken = $this->db->query('SELECT COUNT(*) AS c FROM vehicle_parking_assign WHERE vehicle_id = ? AND id != ' . (int) $id . '', array((int) $this->input->post('vehicle_id')))->row(); // HOTFIX (round 3)
++        if ($taken && (int) $taken->c > 0) { show_error('This vehicle already has a parking assignment. Edit that one instead.', 422); } // HOTFIX (round 3)
+ 
+         $data = [
+-            'vehicle_id'   => $this->input->post('vehicle_id'),
++            'vehicle_id'   => (int) $this->input->post('vehicle_id'), // HOTFIX (round 3)
+             'parking_type' => $parking_type,
+             'locations'    => json_encode($locations),
+             'updated_at'   => date('Y-m-d H:i:s'),
+         ];
+ 
+-        $this->Vehicleparking_model->update_record($id, $data);
++        $this->Vehicleparking_model->update_record((int) $id, $data); // HOTFIX (round 3)
+         redirect('Vehicleparking/vehicle_parking');
+     }
+ 
+     public function delete($id) {
+-        $this->Vehicleparking_model->delete_record($id);
++        if(!$this->mdl_common->accessauth('vehicle_parking')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
++        $this->Vehicleparking_model->delete_record((int) $id); // HOTFIX (round 3)
+         redirect('Vehicleparking/vehicle_parking');
+     }
+ 
+@@ -183,6 +201,7 @@
+ 
+     public function status_list_listing()
+     {
++        if(!$this->mdl_common->accessauth('vehicle_parking')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 3)
+         $vehicle_id = $this->input->post('vehicle_id');
+         $vehicle_sub_type = $this->input->post('vehicle_sub_type');
+         $status_filter    = $this->input->post('status_filter');

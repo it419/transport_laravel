@@ -1,0 +1,186 @@
+diff --git a/application/controllers/Livemap.php b/application/controllers/Livemap.php
+index bda05bb..a25027d 100644
+--- a/application/controllers/Livemap.php
++++ b/application/controllers/Livemap.php
+@@ -14,6 +14,7 @@ class Livemap extends CI_Controller {
+         $admininfo = $CI->session->userdata('admininfo');
+         $this->role = $admininfo['role'];
+         $this->staff_id = $admininfo['staff_id'];
++        $this->mdl_common->staff_id = $this->staff_id; // HOTFIX (round 7): accessauth reads it (office staff permissions)
+     }
+ 
+     public function check_login() {
+@@ -179,6 +180,11 @@ class Livemap extends CI_Controller {
+             echo json_encode(['status' => 0, 'error' => 'device_id, date_from and date_to are required']);
+             return;
+         }
++        $range_error = $this->hotfix_round7_range($date_from, $date_to); // HOTFIX (round 7)
++        if ($range_error !== null) {
++            echo json_encode(['status' => 0, 'error' => $range_error]);
++            return;
++        }
+ 
+         $device = $this->get_device_by_id($device_id);
+         if (!$device || !$this->device_allowed($device, $this->get_gps_scope())) {
+@@ -313,6 +319,10 @@ class Livemap extends CI_Controller {
+         if (!$device_id || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $date_from) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $date_to)) {
+             show_error('device_id, date_from and date_to are required', 400);
+         }
++        $range_error = $this->hotfix_round7_range($date_from, $date_to); // HOTFIX (round 7)
++        if ($range_error !== null) {
++            show_error($range_error, 400);
++        }
+ 
+         $device = $this->get_device_by_id($device_id);
+         if (!$device || !$this->device_allowed($device, $this->get_gps_scope())) {
+@@ -488,6 +498,23 @@ class Livemap extends CI_Controller {
+         exit;
+     }
+ 
++    // HOTFIX (round 7): real dates, the end not before the start, at most 31 days. A long range loaded every
++    // GPS fix of the device into memory.
++    private function hotfix_round7_range($from, $to) {
++        foreach ([$from, $to] as $d) {
++            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string) $d, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
++                return 'Choose a valid date.';
++            }
++        }
++        if ($to < $from) {
++            return 'The end is before the start.';
++        }
++        if ((strtotime($to) - strtotime($from)) / 86400 >= 31) {
++            return 'Choose at most 31 days.';
++        }
++        return null;
++    }
++
+     private function haversine_km($lat1, $lon1, $lat2, $lon2) {
+         $r = 6371;
+         $dLat = deg2rad($lat2 - $lat1);
+@@ -570,7 +597,9 @@ class Livemap extends CI_Controller {
+             'Latitude', 'Longitude', 'Speed (km/h)', 'Device Time', 'Fix Time', 'Last Position Received', 'Received Ago', 'Status']);
+         $i = 0;
+         foreach ($rows as $row) {
+-            fputcsv($out, [
++            // HOTFIX (round 7): formula-safe cells.
++            $safe = function ($v) { $v = (string) $v; return ($v !== '' && strpos("=+-@\t\r", $v[0]) !== false && !preg_match('/^="[A-Za-z0-9]*"$/', $v)) ? "'" . $v : $v; };
++            fputcsv($out, array_map($safe, [
+                 ++$i,
+                 $row['rc_number'],
+                 $row['zone'],
+@@ -582,7 +611,7 @@ class Livemap extends CI_Controller {
+                 $row['last_bill_id'] ?: '',
+                 $row['sub_type'],
+                 // ="..." keeps Excel from showing the 15-digit IMEI as 3.56E+14.
+-                $row['vehicle_imei'] !== '' ? '="' . $row['vehicle_imei'] . '"' : '',
++                $row['vehicle_imei'] !== '' ? '="' . preg_replace('/[^A-Za-z0-9]/', '', $row['vehicle_imei']) . '"' : '',
+                 $row['device_name'],
+                 $row['device_id'] ? ($row['device_disabled'] ? 'Yes' : 'No') : '',
+                 $row['latitude'],
+@@ -593,7 +622,7 @@ class Livemap extends CI_Controller {
+                 $row['servertime'],
+                 $row['ago'],
+                 GpsReportModel::GPS_REPORT_STATUSES[$row['status']],
+-            ]);
++            ]));
+         }
+         fclose($out);
+         exit;
+diff --git a/application/controllers/Gpsaccess.php b/application/controllers/Gpsaccess.php
+index bf513fc..c4755d3 100644
+--- a/application/controllers/Gpsaccess.php
++++ b/application/controllers/Gpsaccess.php
+@@ -124,6 +124,12 @@ class Gpsaccess extends CI_Controller {
+         $posted_vehicle_ids = $this->input->post('vehicle_id');
+         $vehicle_ids = is_array($posted_vehicle_ids) ? array_unique(array_map('intval', $posted_vehicle_ids)) : [];
+ 
++        // HOTFIX (round 7): only vehicles that exist; remove and add in one transaction.
++        if (!empty($vehicle_ids)) {
++            $known = $this->db->select('vehicle_id')->from('vehicle')->where_in('vehicle_id', $vehicle_ids)->get()->result();
++            $vehicle_ids = array_values(array_intersect($vehicle_ids, array_map(function ($r) { return (int) $r->vehicle_id; }, $known)));
++        }
++        $this->db->trans_start();
+         $this->mdl_common->delete('gps_full_access', ['staff_id' => $staff_id]);
+         $this->mdl_common->delete('gps_staff_vehicle_access', ['staff_id' => $staff_id]);
+ 
+@@ -145,6 +151,7 @@ class Gpsaccess extends CI_Controller {
+             }
+         }
+ 
++        $this->db->trans_complete();
+         $this->session->set_flashdata('success', 'GPS access saved successfully.');
+         redirect('gpsaccess');
+     }
+diff --git a/application/views/admin/map_management/map_simple_view.php b/application/views/admin/map_management/map_simple_view.php
+index 0995909..5717456 100644
+--- a/application/views/admin/map_management/map_simple_view.php
++++ b/application/views/admin/map_management/map_simple_view.php
+@@ -546,17 +546,20 @@ $(document).ready(function () {
+         };
+     }
+ 
++    // HOTFIX (round 7): names, addresses and SIM numbers come from the GPS system; never put them into HTML as is.
++    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
++
+     function infoWindowContent(d) {
+         var badgeClass = STATUS_COLORS[d.status] ? 'badge-' + d.status : 'badge-offline';
+         var html = '<div class="gps-infowindow">';
+-        html += '<h4>' + (d.rc_number || d.name) + '</h4>';
++        html += '<h4>' + esc(d.rc_number || d.name) + '</h4>';
+         html += '<div class="row-line"><span class="badge-status ' + badgeClass + '">' + (STATUS_LABELS[d.status] || d.status) + '</span></div>';
+-        if (d.academy) html += '<div class="row-line"><strong>Academy:</strong> ' + d.academy + '</div>';
+-        if (d.category) html += '<div class="row-line"><strong>Category:</strong> ' + d.category + '</div>';
++        if (d.academy) html += '<div class="row-line"><strong>Academy:</strong> ' + esc(d.academy) + '</div>';
++        if (d.category) html += '<div class="row-line"><strong>Category:</strong> ' + esc(d.category) + '</div>';
+         html += '<div class="row-line"><strong>Speed:</strong> ' + (d.speed !== null ? d.speed + ' km/h' : 'N/A') + '</div>';
+-        if (d.address) html += '<div class="row-line"><strong>Address:</strong> ' + d.address + '</div>';
++        if (d.address) html += '<div class="row-line"><strong>Address:</strong> ' + esc(d.address) + '</div>';
+         html += '<div class="row-line"><strong>Last update:</strong> ' + timeAgoLabel(d.minutes_ago) + '</div>';
+-        if (d.phone) html += '<div class="row-line"><strong>SIM:</strong> ' + d.phone + '</div>';
++        if (d.phone) html += '<div class="row-line"><strong>SIM:</strong> ' + esc(d.phone) + '</div>';
+         if (d.status === 'moving') {
+             html += '<div class="row-line"><a href="' + LIVE_URL_BASE + d.id + '" target="_blank" class="gps-live-link"><i class="fa fa-location-arrow"></i> Live smooth tracking</a></div>';
+         }
+@@ -703,8 +706,8 @@ $(document).ready(function () {
+             html += '<div class="gps-device-item' + selectedClass + '" data-id="' + d.id + '">';
+             html += '  <div class="gps-device-icon"><img src="' + iconUri + '" width="32" height="32" alt=""></div>';
+             html += '  <div class="gps-device-info">';
+-            html += '    <div class="gps-device-name">' + (d.rc_number || d.name) + '</div>';
+-            html += '    <div class="gps-device-meta">' + (d.academy || 'Unassigned') + (d.category ? ' &middot; ' + d.category : '') + '</div>';
++            html += '    <div class="gps-device-name">' + esc(d.rc_number || d.name) + '</div>';
++            html += '    <div class="gps-device-meta">' + esc(d.academy || 'Unassigned') + (d.category ? ' &middot; ' + esc(d.category) : '') + '</div>';
+             html += '    <div class="gps-device-status"><span class="gps-dot" style="background:' + color + '"></span>' +
+                     (STATUS_LABELS[d.status] || d.status) +
+                     (d.speed !== null && d.status === 'moving' ? ' &middot; ' + d.speed + ' km/h' : '') +
+diff --git a/application/views/admin/map_management/map_history_view.php b/application/views/admin/map_management/map_history_view.php
+index 559943a..ab4271b 100644
+--- a/application/views/admin/map_management/map_history_view.php
++++ b/application/views/admin/map_management/map_history_view.php
+@@ -285,6 +285,9 @@ $(document).ready(function () {
+     // straight from "last moving fix" to "next moving fix" with no idle wait in between.
+     var STATIONARY_DIST_KM = 0.03;
+ 
++    // HOTFIX (round 7): alarm names and addresses come from the GPS system.
++    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
++
+     function haversineKm(lat1, lon1, lat2, lon2) {
+         var r = 6371;
+         var dLat = (lat2 - lat1) * Math.PI / 180;
+@@ -468,7 +471,7 @@ $(document).ready(function () {
+         events.forEach(function (e, i) {
+             var style = EVENT_STYLES[e.type] || { color: '#9ca3af', icon: 'fa-circle', label: e.type };
+             var label = e.label && e.label.indexOf(':') !== -1
+-                ? (style.label + ' (' + e.label.split(':')[1] + ')')
++                ? (style.label + ' (' + esc(e.label.split(':')[1]) + ')')
+                 : style.label;
+             html += '<div class="hist-event-item" data-index="' + i + '">';
+             html += '  <div class="hist-event-icon" style="background:' + style.color + '"><i class="fa ' + style.icon + '"></i></div>';
+@@ -486,7 +489,7 @@ $(document).ready(function () {
+                     title: label
+                 });
+                 marker.addListener('click', function () {
+-                    infoWindow.setContent('<div class="hist-infowindow"><strong>' + label + '</strong><div class="row-line">' + formatDateTime12h(e.time) + '</div>' + (e.address ? '<div class="row-line">' + e.address + '</div>' : '') + '</div>');
++                    infoWindow.setContent('<div class="hist-infowindow"><strong>' + label + '</strong><div class="row-line">' + formatDateTime12h(e.time) + '</div>' + (e.address ? '<div class="row-line">' + esc(e.address) + '</div>' : '') + '</div>');
+                     infoWindow.open(map, marker);
+                 });
+                 eventMarkers.push(marker);

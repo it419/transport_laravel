@@ -1,0 +1,244 @@
+diff -ru a/application/controllers/Formats.php b/application/controllers/Formats.php
+--- a/application/controllers/Formats.php	2026-11-12 15:27:26.399837800 +0530
++++ b/application/controllers/Formats.php	2026-11-12 15:27:26.400844300 +0530
+@@ -51,7 +51,7 @@
+     	$data['row'] = '';
+ 		    $data['update'] = 0;
+ 		    if($format_id!=''){
+-    		    $madata = $this->mdl_common->custom_query_for_row('SELECT * FROM format_document WHERE 1=1 AND format_id='.$format_id);
++    		    $madata = $this->mdl_common->custom_query_for_row('SELECT * FROM format_document WHERE 1=1 AND format_id='.(int) $format_id); // HOTFIX (sql)
+     			if($madata['num_rows']){
+     			    $data['row'] = $madata['row'];
+     			    $data['update'] = 1;
+@@ -63,7 +63,7 @@
+ 	
+ 	public function save_formats() {
+     
+-	    $data = $this->mdl_common->custom_query_for_row('SELECT format_id FROM format_document WHERE format_id="'.$this->input->post('format_id').'"');
++	    $data = $this->mdl_common->custom_query_for_row('SELECT format_id FROM format_document WHERE format_id='.(int) $this->input->post('format_id')); // HOTFIX (sql)
+ 	    //echo "<pre>"; print_r($data); die;
+ 	    
+ 	    $file_type = 'jpg|png|pdf|jpeg';
+@@ -96,7 +96,7 @@
+     		}
+     		
+     	$format_id = $this->input->post('format_id');
+-        $existing_record = $this->mdl_common->custom_query_for_row('SELECT format_id FROM format_document WHERE format_id = "'.$format_id.'"');
++        $existing_record = $this->mdl_common->custom_query_for_row('SELECT format_id FROM format_document WHERE format_id = '.(int) $format_id); // HOTFIX (sql)
+         
+         if (!$existing_record) {
+             $this->session->set_flashdata('error', 'Formats record not found');
+@@ -152,7 +152,7 @@
+ 			
+ 		if($this->input->post('search_keyword')!=''){
+ 			$search_keyword = $this->input->post('search_keyword');
+-			$sql .= ' AND format_name LIKE "%'.$search_keyword.'%" ';
++			$sql .= ' AND format_name LIKE '.$this->db->escape('%'.$search_keyword.'%').' '; // HOTFIX (sql)
+ 		}
+ 		
+ 		$result = $this->mdl_common->get_all($tbl='format_document',$sql,$column='',$order_by=array('added_date','DESC'));
+@@ -203,7 +203,7 @@
+ 		    $format_id = $this->uri->segment(3);
+ 		    $data['row'] = '';
+ 		    
+-		    $tadata = $this->mdl_common->custom_query_for_row('SELECT * FROM format_document WHERE 1=1 AND format_id='.$format_id);
++		    $tadata = $this->mdl_common->custom_query_for_row('SELECT * FROM format_document WHERE 1=1 AND format_id='.(int) $format_id); // HOTFIX (sql)
+ 			if($tadata['num_rows']){
+ 			    $data['row'] = $tadata['row'];
+ 			}
+@@ -236,6 +236,9 @@
+ 			$controller_name = $this->input->post('controller_name');
+ 			$url = $this->input->post('url');
+ 			$table = $this->input->post('table'); 
++			// HOTFIX (any-table delete): Formats has no delete; this endpoint deleted from any table named in the request.
++			$this->session->set_flashdata('error', 'Delete not Success');
++			redirect('formats/formats');
+ 			$where = array($pk_name=>$pk_value);
+ 			
+ 			//echo '<pre>'; print_r($data);  echo '</pre>'; die;
+@@ -258,6 +261,11 @@
+ 			echo '<br>status-'.$data['status'] = $this->uri->segment(6);
+ 			echo '<br>where-'.$where[$id_slug] = $this->uri->segment(7);
+ 			//die;
++			// HOTFIX (any-table status): only format_document.format_id, status 0/1, with deactivate_formats.
++			if ($table !== 'format_document' || $id_slug !== 'format_id' || !in_array((string) $data['status'], array('0', '1'), true) || !ctype_digit((string) $where[$id_slug]) || !$this->mdl_common->accessauth('deactivate_formats')) {
++				$this->session->set_flashdata('error', 'Status not updated.');
++				redirect('formats/formats');
++			}
+ 			$response = $this->mdl_common->change_status($table,$data,$where);
+ 			//echo $this->db->last_query(); die;
+ 			if($response){
+diff -ru a/application/controllers/Interview.php b/application/controllers/Interview.php
+--- a/application/controllers/Interview.php	2026-11-12 15:27:26.397839800 +0530
++++ b/application/controllers/Interview.php	2026-11-12 15:27:26.398838400 +0530
+@@ -167,7 +167,7 @@
+         $sql = "SELECT * FROM interview_candidate WHERE status=1 ";
+ 			
+         if($this->input->post('id')!=''){
+-			$sql .= ' AND role_id='.$this->input->post('id');
++			$sql .= ' AND role_id='.(int) $this->input->post('id'); // HOTFIX (sql)
+ 		}
+ 		
+ 		$result = $this->mdl_common->get_all($tbl='interview_candidate',$sql,$column='',$order_by=array('added_date','DESC'));   
+@@ -261,7 +261,7 @@
+         $sql = "SELECT * FROM interview_candidate WHERE status=1 ";
+ 			
+         if($this->input->post('id')!=''){
+-			$sql .= ' AND role_id='.$this->input->post('id');
++			$sql .= ' AND role_id='.(int) $this->input->post('id'); // HOTFIX (sql)
+ 		}
+ 
+         $result = $this->mdl_common->get_all($tbl='interview_candidate', $sql, $column= '', $order_by = array('added_date', 'DESC'));
+diff -ru a/application/controllers/Material.php b/application/controllers/Material.php
+--- a/application/controllers/Material.php	2026-11-12 15:27:26.402840100 +0530
++++ b/application/controllers/Material.php	2026-11-12 15:27:26.403839600 +0530
+@@ -48,7 +48,7 @@
+ 				redirect('admin/dashboard');
+ 		    }
+ 			$id = $this->uri->segment(3);
+-			$row = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE material_type_id="'.$id.'"');
++			$row = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE material_type_id='.(int) $id); // HOTFIX (sql)
+ 			$data['row'] = '';
+ 			if($row['num_rows']){
+ 				$data['row'] = $row['row'];
+@@ -57,7 +57,7 @@
+ 		}
+ 		
+         public function savematerial_type(){
+-			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE material_type="'.$this->input->post('material_type').'"');
++			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE material_type='.$this->db->escape((string) $this->input->post('material_type'))); // HOTFIX (sql)
+ 			if($data['num_rows']){
+ 				$this->session->set_flashdata('error', 'This material type already exist');
+ 				redirect('material/add_material_type');
+@@ -77,7 +77,7 @@
+ 		}
+ 		
+ 		public function updatematerial_type(){
+-			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE 1=1 AND material_type="'.$this->input->post('material_type').'" AND material_type_id !='.$this->input->post('material_type_id'));
++			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_type WHERE 1=1 AND material_type='.$this->db->escape((string) $this->input->post('material_type')).' AND material_type_id !='.(int) $this->input->post('material_type_id')); // HOTFIX (sql)
+ 			//echo $this->db->last_query(); 
+ 
+ 			if($data['num_rows']){
+@@ -116,7 +116,7 @@
+ 			
+ 			if($this->input->post('search_keyword')!=''){
+ 				$search_keyword = $this->input->post('search_keyword');
+-				$sql .= ' AND material_type LIKE "%'.$search_keyword.'%" ';
++				$sql .= ' AND material_type LIKE '.$this->db->escape('%'.$search_keyword.'%').' '; // HOTFIX (sql)
+ 			}
+ 			
+ 			/*if($check_role!='admin') {
+@@ -168,7 +168,7 @@
+ 				redirect('admin/dashboard');
+ 		    }
+ 			$id = $this->uri->segment(3);
+-			$row = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE material_unit_id="'.$id.'"');
++			$row = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE material_unit_id='.(int) $id); // HOTFIX (sql)
+ 			$data['row'] = '';
+ 			if($row['num_rows']){
+ 				$data['row'] = $row['row'];
+@@ -183,7 +183,7 @@
+ 		
+         public function savematerial_unit(){
+             //echo '<pre>'; print_r($_POST);  echo '</pre>'; //die;
+-			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE material_unit="'.$this->input->post('material_unit').'" AND material_type_id ="'.$this->input->post('material_type_id').'"');
++			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE material_unit='.$this->db->escape((string) $this->input->post('material_unit')).' AND material_type_id ='.(int) $this->input->post('material_type_id')); // HOTFIX (sql)
+ 			if($data['num_rows']){
+ 				$this->session->set_flashdata('error', 'This material type already exist');
+ 				redirect('material/add_material_unit');
+@@ -204,7 +204,7 @@
+ 		}
+ 		
+ 		public function updatematerial_unit(){
+-			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE 1=1 AND material_unit="'.$this->input->post('material_unit').'" AND material_unit_id !="'.$this->input->post('material_unit_id').'"');
++			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material_unit WHERE 1=1 AND material_unit='.$this->db->escape((string) $this->input->post('material_unit')).' AND material_unit_id !='.(int) $this->input->post('material_unit_id')); // HOTFIX (sql)
+ 			//echo $this->db->last_query(); 
+ 
+ 			if($data['num_rows']){
+@@ -243,7 +243,7 @@
+ 			
+ 			if($this->input->post('search_keyword')!=''){
+ 				$search_keyword = $this->input->post('search_keyword');
+-				$sql .= ' AND material_unit LIKE "%'.$search_keyword.'%" ';
++				$sql .= ' AND material_unit LIKE '.$this->db->escape('%'.$search_keyword.'%').' '; // HOTFIX (sql)
+ 			}
+ 			
+ 			/*if($check_role!='admin') {
+@@ -302,7 +302,7 @@
+ 				redirect('admin/dashboard');
+ 		    }
+ 			$id = $this->uri->segment(3);
+-			$row = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE material_id="'.$id.'"');
++			$row = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE material_id='.(int) $id); // HOTFIX (sql)
+ 			$data['row'] = '';
+ 			if($row['num_rows']){
+ 				$data['row'] = $row['row'];
+@@ -322,7 +322,7 @@
+ 		}
+ 		
+         public function savematerial(){
+-			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE material_name="'.$this->input->post('material_name').'" ANd material_type_id="'.$this->input->post('material_type_id').'" AND material_unit_id="'.$this->input->post('material_unit_id').'" AND material_id="'.$this->input->post('material_id').'"');
++			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE material_name='.$this->db->escape((string) $this->input->post('material_name')).' AND material_type_id='.(int) $this->input->post('material_type_id').' AND material_unit_id='.(int) $this->input->post('material_unit_id').' AND material_id='.(int) $this->input->post('material_id')); // HOTFIX (sql)
+ 			if($data['num_rows']){
+ 				$this->session->set_flashdata('error', 'This material already exist');
+ 				redirect('material/add_material');
+@@ -344,7 +344,7 @@
+ 		}
+ 		
+ 		public function updatematerial(){
+-			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE 1=1 AND material_name="'.$this->input->post('material_name').'" AND material_type_id="'.$this->input->post('material_type_id').'" AND material_unit_id="'.$this->input->post('material_unit_id').'"');
++			$data = $this->mdl_common->custom_query_for_row('SELECT * FROM material WHERE 1=1 AND material_name='.$this->db->escape((string) $this->input->post('material_name')).' AND material_type_id='.(int) $this->input->post('material_type_id').' AND material_unit_id='.(int) $this->input->post('material_unit_id')); // HOTFIX (sql)
+ 			if($data['num_rows']){
+ 				$this->session->set_flashdata('error', 'This material already exist');
+ 				redirect('material/add_material');
+@@ -393,11 +393,11 @@
+ 			$sql = "SELECT * FROM material WHERE 1=1 ";
+ 			
+ 			if($this->input->post('material_unit_id')!=''){
+-				$sql .= ' AND material_unit_id = "'.$this->input->post('material_unit_id').'" ';
++				$sql .= ' AND material_unit_id = '.(int) $this->input->post('material_unit_id').' '; // HOTFIX (sql)
+ 			}
+ 			
+ 			if($this->input->post('material_type_id')!=''){
+-				$sql .= ' AND material_type_id = "'.$this->input->post('material_type_id').'" ';
++				$sql .= ' AND material_type_id = '.(int) $this->input->post('material_type_id').' '; // HOTFIX (sql)
+ 			}
+ 			
+ 			$result = $this->mdl_common->get_all($tbl='material',$sql,$column='',$order_by=array('added_date','DESC'));
+@@ -456,6 +456,12 @@
+ 			echo '<br>status-'.$data['status'] = $this->uri->segment(6);
+ 			echo '<br>where-'.$where[$id_slug] = $this->uri->segment(7);
+ 			//die;
++			// HOTFIX (any-table status): only the three material tables and their keys, status 0/1, with the list's add permission.
++			$allowed = array('material_type' => array('material_type_id', 'add_material_type'), 'material_unit' => array('material_unit_id', 'add_material_unit'), 'material' => array('material_id', 'add_material'));
++			if (!isset($allowed[$table]) || $id_slug !== $allowed[$table][0] || !in_array((string) $data['status'], array('0', '1'), true) || !ctype_digit((string) $where[$id_slug]) || !$this->mdl_common->accessauth($allowed[$table][1])) {
++				$this->session->set_flashdata('error', 'Status not updated.');
++				redirect('material/material');
++			}
+ 			$response = $this->mdl_common->change_status($table,$data,$where);
+ 			//echo $this->db->last_query(); die;
+ 			if($response){
+@@ -474,6 +480,23 @@
+ 			$controller_name = $this->input->post('controller_name');
+ 			$url = $this->input->post('url');
+ 			$table = $this->input->post('table'); 
++			// HOTFIX (any-table delete): only the three material tables and their keys, with the list's add permission,
++			// and never a row a material or a bill line still uses.
++			$allowed = array('material_type' => array('material_type_id', 'add_material_type'), 'material_unit' => array('material_unit_id', 'add_material_unit'), 'material' => array('material_id', 'add_material'));
++			if (!isset($allowed[$table]) || $pk_name !== $allowed[$table][0] || !ctype_digit((string) $pk_value) || !$this->mdl_common->accessauth($allowed[$table][1])) {
++				$this->session->set_flashdata('error', 'Delete not Success');
++				redirect('material/material');
++			}
++			$used = 0;
++			foreach (array('material', 'trust_vehicle_material', 'generator_bill_material') as $ref) {
++				if ($ref !== $table && $this->db->field_exists($pk_name, $ref)) {
++					$used += $this->db->where($pk_name, (int) $pk_value)->count_all_results($ref);
++				}
++			}
++			if ($used > 0) {
++				$this->session->set_flashdata('error', 'This is used on bills or materials. Deactivate it instead.');
++				redirect($controller_name.'/'.$url);
++			}
+ 			$where = array($pk_name=>$pk_value);
+ 			
+ 			//echo '<pre>'; print_r($data);  echo '</pre>'; die;

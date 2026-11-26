@@ -1,0 +1,330 @@
+diff --git a/application/controllers/Telecalling.php b/application/controllers/Telecalling.php
+index 63e42d5..d85bf7b 100644
+--- a/application/controllers/Telecalling.php
++++ b/application/controllers/Telecalling.php
+@@ -25,7 +25,64 @@ class Telecalling extends CI_Controller {
+ 		$CI =& get_instance();
+ 		$admininfo=$CI->session->userdata('admininfo');	
+ 		$this->role=$admininfo['role'];
+-		$this->staff_id=$admininfo['staff_id'];	
++		$this->staff_id=$admininfo['staff_id'];
++		// HOTFIX (round 10): every page and action needs its permission, the any-table helpers are not pages, and a call
++		// must be one of the staff member's academies.
++		$this->mdl_common->staff_id = $this->staff_id;
++		$this->hotfix_round10_guard();
++	}
++
++	// HOTFIX (round 10). Page or action => menu slug.
++	private function hotfix_round10_guard() {
++		$method = strtolower($this->router->fetch_method());
++		$need = array(
++			'add_telecalling' => 'add_telecalling', 'save_telecalling' => 'add_telecalling', 'update_telecalling' => 'update_telecalling',
++			'telecalling' => 'telecalling', 'telecalling_listing' => 'telecalling', 'view_telecalling' => 'view_telecalling',
++			'verify_telecalling' => 'verify_telecalling',
++		);
++		if (!isset($need[$method])) {
++			show_404(); // approve_telecalling, delete_row, change_status (any table), check_login, getAcademyList, get_staff_by_academy_id
++		}
++		$call_id = 0;
++		if (in_array($method, array('add_telecalling', 'view_telecalling', 'verify_telecalling'), true)) {
++			$call_id = (int) $this->uri->segment(3);
++		} elseif ($method === 'update_telecalling') {
++			$call_id = (int) $this->input->post('call_id');
++		}
++		if ($method === 'verify_telecalling' && !in_array((string) $this->uri->segment(4), array('0', '1'), true)) {
++			show_404();
++		}
++		$slugs = array($need[$method]);
++		if ($method === 'add_telecalling' && $call_id) {
++			$slugs = array('update_telecalling'); // editing
++		}
++		foreach ($slugs as $slug) {
++			if (!$this->mdl_common->accessauth($slug)) {
++				$this->session->set_flashdata('error', INVALID_ROLE_MESSAGE);
++				redirect(REDIRECT_INVALID_ROLE);
++			}
++		}
++		if ($call_id || in_array($method, array('update_telecalling', 'view_telecalling', 'verify_telecalling'), true)) {
++			$row = $this->db->select('academy_id')->from('telecalling')->where('call_id', $call_id)->where('status', 1)->get()->row();
++			if (!$row || !$this->hotfix_round10_academy_ok($row->academy_id)) {
++				show_404();
++			}
++		}
++		if ($method === 'save_telecalling' && !$this->hotfix_round10_academy_ok($this->input->post('academy_id'))) {
++			$this->session->set_flashdata('error', 'Choose one of your academies.');
++			redirect('telecalling/add_telecalling');
++		}
++	}
++
++	// HOTFIX (round 10): the staff member's academy ids, or null for admins (no limit).
++	private function hotfix_round10_academies() {
++		$list = $this->get_staff_by_academy_id();
++		return $list === false ? null : array_map('intval', explode(',', (string) $list));
++	}
++
++	private function hotfix_round10_academy_ok($academy_id) {
++		$ids = $this->hotfix_round10_academies();
++		return $ids === null || (trim((string) $academy_id) !== '' && in_array((int) $academy_id, $ids, true));
+ 	}
+ 	
+ 	public function check_login(){
+@@ -40,7 +97,8 @@ class Telecalling extends CI_Controller {
+ 	}
+ 	
+ 	public function add_telecalling() {
+-	    $call_id = $this->uri->segment(3);
++	    $call_id = (int) $this->uri->segment(3); // HOTFIX (round 10)
++	    $call_id = $call_id ?: '';
+             if($call_id=='' && !$this->mdl_common->accessauth('add_telecalling')){
+     			$this->session->set_flashdata('error', INVALID_ROLE_MESSAGE);
+     			redirect(REDIRECT_INVALID_ROLE); 
+@@ -77,9 +135,9 @@ class Telecalling extends CI_Controller {
+ 	}
+ 	
+ 	public function save_telecalling() {
+-	     $data = $this->mdl_common->custom_query_for_row('SELECT call_id FROM telecalling WHERE call_id="'.$this->input->post('call_id').'"');
++	     $data = $this->mdl_common->custom_query_for_row('SELECT call_id FROM telecalling WHERE call_id="'.(int) $this->input->post('call_id').'"' /* HOTFIX (round 10) */);
+ 	     
+-	     $staff_data = $this->mdl_common->custom_query_for_row('SELECT mobile_number,username FROM staff WHERE staff_id="'.$this->input->post('staff_id').'"');
++	     $staff_data = $this->mdl_common->custom_query_for_row('SELECT mobile_number,username FROM staff WHERE staff_id="'.(int) $this->input->post('staff_id').'"');
+          $staff_mobile_no = $staff_data['row']->mobile_number;
+          $staff_name = $staff_data['row']->username;
+ 	     
+@@ -150,7 +208,7 @@ class Telecalling extends CI_Controller {
+     			redirect(REDIRECT_INVALID_ROLE); 
+     		}
+     		
+-            $call_id = $this->input->post('call_id');
++            $call_id = (int) $this->input->post('call_id'); // HOTFIX (round 10)
+             $existing_record = $this->mdl_common->custom_query_for_row('SELECT call_id FROM telecalling WHERE call_id = "'.$call_id.'"');
+         
+             if (!$existing_record) {
+@@ -195,19 +253,19 @@ class Telecalling extends CI_Controller {
+         $sql = "SELECT * FROM telecalling WHERE status=1";
+ 
+         if($this->input->post('year')!='' && $this->input->post('month')){
+-            $year = $this->input->post('year');
+-            $month = $this->input->post('month');
++            $year = (int) $this->input->post('year'); // HOTFIX (round 10)
++            $month = sprintf('%02d', min(12, max(1, (int) $this->input->post('month'))));
+             $fromdate = $year.'-'.$month.'-01';
+             $todate = $year.'-'.$month.'-31';
+             $sql .= ' AND added_date BETWEEN "'.$fromdate.'" AND "'.$todate.'"';
+         }
+         
+         if($this->input->post('resolve')!=''){
+-            $sql .= ' AND resolve ='.$this->input->post('resolve');
++            $sql .= ' AND resolve ='.(int) $this->input->post('resolve'); // HOTFIX (round 10)
+         }
+        
+         if($this->input->post('staff_id')!=''){
+-            $sql .= ' AND staff_id = "'.$this->input->post('staff_id').'" ';
++            $sql .= ' AND staff_id = "'.(int) $this->input->post('staff_id').'" '; // HOTFIX (round 10)
+         }
+     
+         $academy_id_str = $this->get_staff_by_academy_id();
+@@ -254,14 +312,14 @@ class Telecalling extends CI_Controller {
+                 
+                 $arr[] = array(
+                     $i,
+-                    $row->ticket_no,
+-                    $row->caller_name,
+-                    $row->caller_no,
+-                    $row->call_nature.$resolve,
+-                    $row->call_mode,
+-                    $row->call_from,
+-                    $roleAndName,
+-                    $row->description,
++                    htmlspecialchars((string) $row->ticket_no), // HOTFIX (round 10): escaped
++                    htmlspecialchars((string) $row->caller_name),
++                    htmlspecialchars((string) $row->caller_no),
++                    htmlspecialchars((string) $row->call_nature).$resolve,
++                    htmlspecialchars((string) $row->call_mode),
++                    htmlspecialchars((string) $row->call_from),
++                    htmlspecialchars((string) $roleAndName),
++                    htmlspecialchars((string) $row->description),
+                     $row->added_date,
+                     $action
+                 );
+@@ -286,7 +344,7 @@ class Telecalling extends CI_Controller {
+             redirect(REDIRECT_INVALID_ROLE); 
+         }
+         
+-        $call_id = $this->uri->segment(3);
++        $call_id = (int) $this->uri->segment(3); // HOTFIX (round 10)
+         $data['row'] = '';
+         
+         $tcdata = $this->mdl_common->custom_query_for_row('SELECT * FROM telecalling WHERE 1=1 AND call_id=' . $call_id);
+@@ -309,8 +367,8 @@ class Telecalling extends CI_Controller {
+     
+     public function verify_telecalling(){
+ 			//checkaccesseligibility();
+-			$where['call_id'] = $this->uri->segment(3); 
+-			$data['resolve'] = $this->uri->segment(4); 
++			$where['call_id'] = (int) $this->uri->segment(3); // HOTFIX (round 10)
++			$data['resolve'] = (int) $this->uri->segment(4);
+ 		    
+ 			//echo '<pre>'; print_r($data); echo '</pre>';
+ 		   $message="";
+diff --git a/application/controllers/Ajax.php b/application/controllers/Ajax.php
+index 0ac4df0..44bb057 100644
+--- a/application/controllers/Ajax.php
++++ b/application/controllers/Ajax.php
+@@ -2303,7 +2303,13 @@ defined('BASEPATH') OR exit('No direct script access allowed');
+ 
+ 	public function get_staff_by_role() {
+ 		if(isset($_POST['role_id'])){
+-			$role_id = $_POST['role_id'];
++			if (empty($this->staff_id)) { // HOTFIX (round 10): staff names for signed-in users only (it had no login check)
++				header('HTTP/1.1 403 Forbidden');
++				header('Content-type: application/json');
++				echo json_encode(array('status' => 0));
++				exit;
++			}
++			$role_id = (int) $_POST['role_id']; // HOTFIX (round 10): a number, not SQL
+ 	
+ 			// Fetch staff members based on the selected role
+ 			$staff_data = $this->mdl_common->custom_query_for_result('SELECT staff_id, username FROM staff WHERE role_id='.$role_id);
+diff --git a/application/views/admin/telecalling_management/add_telecalling.php b/application/views/admin/telecalling_management/add_telecalling.php
+index 9a704bd..394f164 100644
+--- a/application/views/admin/telecalling_management/add_telecalling.php
++++ b/application/views/admin/telecalling_management/add_telecalling.php
+@@ -152,7 +152,7 @@
+         									       <option value="">Select Role</option>
+         									           <?php 
+         									               foreach($role_name AS $rrow){?>
+-        										          <option value="<?php echo $rrow->id;?>" <?php if(isset($row->id) && $rrow->id==$row->id){ echo 'selected';}?>><?php echo $rrow->role_name;?></option>
++        										          <option value="<?php echo $rrow->id;?>" <?php if(isset($row->id) && $rrow->id==$row->id){ echo 'selected';}?>><?php echo htmlspecialchars((string) $rrow->role_name); ?></option>
+         										      <?php }?>
+                 								</select>
+                 								
+@@ -176,7 +176,7 @@
+         									       <option value="">Select Person</option>
+         									           <?php 
+         									               foreach($username AS $urow){?>
+-        										          <option value="<?php echo $urow->staff_id;?>" <?php if(isset($row->staff_id) && $urow->staff_id==$row->staff_id){ echo 'selected';}?>><?php echo $urow->username;?></option>
++        										          <option value="<?php echo $urow->staff_id;?>" <?php if(isset($row->staff_id) && $urow->staff_id==$row->staff_id){ echo 'selected';}?>><?php echo htmlspecialchars((string) $urow->username); ?></option>
+         										      <?php }?>
+                 								</select>
+                 								
+@@ -204,7 +204,7 @@
+                 									    	<?php if(!empty($academy)){
+                         								        foreach($academy AS $key=>$val){?>
+                         								            echo "print_r($academy)";
+-                        								            <option value="<?php echo $key;?>" <?php if(isset($row->academy_id) && $key==$row->academy_id){ echo 'selected="selected"';}?>><?php echo $val;?></option>
++                        								            <option value="<?php echo $key;?>" <?php if(isset($row->academy_id) && $key==$row->academy_id){ echo 'selected="selected"';}?>><?php echo htmlspecialchars((string) $val); ?></option>
+                         								<?php   }
+                         								    }else{?>
+                         								        <option value="">No Academy assigned</option>
+@@ -237,7 +237,7 @@
+ 										                $description = $row->description;
+ 										            }
+ 										    ?>
+-        								<textarea name="description" rows="5" cols="10" required class="form-control"><?php echo $description;?></textarea>
++        								<textarea name="description" rows="5" cols="10" required class="form-control"><?php echo htmlspecialchars((string) $description); /* HOTFIX (round 10) */ ?></textarea>
+     							        </div>
+     							    </div>
+     							    
+@@ -250,7 +250,7 @@
+                                                     $remarks = $row->remarks;
+                                                 }
+                                             ?>
+-                                            <textarea name="remarks" rows="5" cols="10" class="form-control"><?php echo $remarks;?></textarea>
++                                            <textarea name="remarks" rows="5" cols="10" class="form-control"><?php echo htmlspecialchars((string) $remarks); ?></textarea>
+                                         </div>
+                                     </div>
+     							    
+@@ -266,7 +266,7 @@
+         								?>
+         								
+         								<?php if(isset($row->call_id)){?>
+-        								<input type="hidden" name="call_id" value="<?php echo $row->call_id;?>">
++        								<input type="hidden" name="call_id" value="<?php echo (int) $row->call_id;?>">
+         								<?php }?>
+         								
+         								<div class="clearfix"></div>
+@@ -368,7 +368,7 @@
+                         if (response.status == 1) {
+                             // Populate staff members in the staff_id dropdown
+                             $.each(response.staff, function(index, staff) {
+-                                $('#staff_id').append('<option value="' + staff.staff_id + '">' + staff.username + '</option>');
++                                $('#staff_id').append($('<option>').val(staff.staff_id).text(staff.username)); // HOTFIX (round 10)
+                             });
+                         } else {
+                             console.log('Failed to fetch staff members.');
+diff --git a/application/views/admin/telecalling_management/view_telecalling.php b/application/views/admin/telecalling_management/view_telecalling.php
+index 556026f..3b5a862 100644
+--- a/application/views/admin/telecalling_management/view_telecalling.php
++++ b/application/views/admin/telecalling_management/view_telecalling.php
+@@ -57,7 +57,7 @@
+ 									if(isset($row->caller_name) && $row->caller_name!=''){
+ 									    $caller_name = $row->caller_name;
+ 									}
+-									echo $caller_name;
++									echo htmlspecialchars((string) $caller_name); /* HOTFIX (round 10) */
+ 									?>
+ 								</div>
+ 							</div>
+@@ -70,7 +70,7 @@
+                                 <div class="col-md-3">
+                                    <?php //echo $row->call_nature; ?>
+ 							        <?php //foreach($call_nature AS $pkey=>$pval){?>
+-								        <?php if(isset($row->call_nature) && $row->call_nature!=''){ echo $row->call_nature;}?>
++								        <?php if(isset($row->call_nature) && $row->call_nature!=''){ echo htmlspecialchars((string) $row->call_nature);}?>
+ 								    <?php //}?> 
+                                 </div>
+                             </div>
+@@ -83,7 +83,7 @@
+     							<div class="col-md-3">
+     							     <?php //echo $row->call_mode; ?>
+ 							        <?php //foreach($call_mode AS $pkey=>$pval){?>
+-								        <?php if(isset($row->call_mode) && $row->call_mode!=''){ echo $row->call_mode;}?>
++								        <?php if(isset($row->call_mode) && $row->call_mode!=''){ echo htmlspecialchars((string) $row->call_mode);}?>
+ 								    <?php //}?>           
+     							</div>
+     						</div>
+@@ -96,7 +96,7 @@
+     							<div class="col-md-3">
+     							     <?php //echo $row->call_from; ?>
+ 							        <?php //foreach($call_from AS $pkey=>$pval){?>
+-								        <?php if(isset($row->call_from) && $row->call_from!=''){ echo $row->call_from;}?>
++								        <?php if(isset($row->call_from) && $row->call_from!=''){ echo htmlspecialchars((string) $row->call_from);}?>
+ 								    <?php //}?>           
+     							</div>
+     						</div>
+@@ -106,7 +106,7 @@
+             						  <div class="col-md-3">
+                 							<div class="col-md-3">
+                 							        <?php foreach($role_name AS $rrow){?>
+-                								        <?php if(isset($row->id) && $rrow->id==$row->id){ echo $rrow->role_name;}?>
++                								        <?php if(isset($row->id) && $rrow->id==$row->id){ echo htmlspecialchars((string) $rrow->role_name);}?>
+                 								    <?php }?>
+         						                </div>
+         						            </div>
+@@ -114,7 +114,7 @@
+         						            <div class="col-md-3">
+                     						    <div class="col-md-3">
+                     							<?php foreach($username AS $urow){?>
+-                    								<?php if(isset($row->staff_id) && $urow->staff_id==$row->staff_id){ echo $urow->username;}?>
++                    								<?php if(isset($row->staff_id) && $urow->staff_id==$row->staff_id){ echo htmlspecialchars((string) $urow->username);}?>
+                     							<?php }?>
+             						            </div>
+         						            </div>
+@@ -125,7 +125,7 @@
+ 								<div class="col-md-3">
+ 								    <?php //echo $row->description; ?>
+ 							        <?php //foreach($description AS $pkey=>$pval){?>
+-								        <?php if(isset($row->description) && $row->description!=''){ echo $row->description;}?>
++								        <?php if(isset($row->description) && $row->description!=''){ echo htmlspecialchars((string) $row->description);}?>
+ 								    <?php //}?> 
+ 								</div>
+ 							</div>
+@@ -135,7 +135,7 @@
+ 								<div class="col-md-3">
+ 								    <?php //echo $row->remarks; ?>
+ 							        <?php //foreach($remarks AS $pkey=>$pval){?>
+-								        <?php if(isset($row->remarks) && $row->remarks!=''){ echo $row->remarks;}?>
++								        <?php if(isset($row->remarks) && $row->remarks!=''){ echo htmlspecialchars((string) $row->remarks);}?>
+ 								    <?php //}?> 
+ 								</div>
+ 							</div>

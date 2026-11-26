@@ -1,0 +1,127 @@
+diff -ru a/application/controllers/Interview.php b/application/controllers/Interview.php
+--- a/application/controllers/Interview.php	2026-11-12 15:42:55.885173600 +0530
++++ b/application/controllers/Interview.php	2026-11-12 15:42:55.887180300 +0530
+@@ -65,6 +65,7 @@
+     }
+     
+     public function save_interview() {
++        if(!$this->mdl_common->accessauth('add_interview')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $int_id = $this->input->post('int_id');
+         $data = array(
+             'int_id' => $int_id,
+@@ -161,6 +162,7 @@
+     }
+ 
+     public function interview_listing() {
++        if(!$this->mdl_common->accessauth('interview')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         
+         $column = array('0'=>'int_id','1'=>'name');
+         
+@@ -258,6 +260,7 @@
+     }
+ 
+     public function csv_download() {
++        if(!$this->mdl_common->accessauth('interview')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $sql = "SELECT * FROM interview_candidate WHERE status=1 ";
+ 			
+         if($this->input->post('id')!=''){
+@@ -317,6 +320,7 @@
+     }
+     
+     public function approve_candidate(){
++        if(!in_array($this->role, array('admin', 'hr', 'office_assistant'), true)){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $int_id = $this->input->post('int_id');
+         $this->load->model('academy_model'); 
+         $academies = $this->academy_model->get_all_academies();
+@@ -374,6 +378,7 @@
+     }
+     
+     public function save_approve_candidate(){
++        if(!in_array($this->role, array('admin', 'hr', 'office_assistant'), true)){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $int_id = $this->input->post('int_id');
+         $remarks = $this->input->post('remarks') ? $this->input->post('remarks') : '';
+         $salary = $this->input->post('salary') ? $this->input->post('salary') : '';
+@@ -397,6 +402,7 @@
+     }
+ 
+     public function unapprove_candidate(){
++        if(!in_array($this->role, array('admin', 'hr', 'office_assistant'), true)){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+ 		$int_id = $this->input->post('int_id');
+ 		echo '
+ 			<div class="modal-content">
+@@ -439,6 +445,7 @@
+ 		}
+ 		
+ 	public function save_unapprove_candidate(){
++        if(!in_array($this->role, array('admin', 'hr', 'office_assistant'), true)){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $int_id = $this->input->post('int_id');
+         $unapprove_reason = $this->input->post('unapprove_reason') ? $this->input->post('unapprove_reason') : '';
+         $unapprove_remarks = $this->input->post('unapprove_remarks') ? $this->input->post('unapprove_remarks') : '';
+@@ -470,6 +477,11 @@
+ 		echo '<br>status-'.$data['status'] = $this->uri->segment(6);
+ 		echo '<br>where-'.$where[$id_slug] = $this->uri->segment(7);
+ 		//die;
++		// HOTFIX (any-table status): only interview_candidate.int_id, status 0/1, with update_interview.
++		if ($table !== 'interview_candidate' || $id_slug !== 'int_id' || !in_array((string) $data['status'], array('0', '1'), true) || !ctype_digit((string) $where[$id_slug]) || !$this->mdl_common->accessauth('update_interview')) {
++			$this->session->set_flashdata('error', 'Status not updated.');
++			redirect('interview/interview');
++		}
+ 		$response = $this->mdl_common->change_status($table,$data,$where);
+ 		//echo $this->db->last_query(); die;
+ 		if($response){
+diff -ru a/application/controllers/Strikesettlement.php b/application/controllers/Strikesettlement.php
+--- a/application/controllers/Strikesettlement.php	2026-11-12 15:42:55.889179300 +0530
++++ b/application/controllers/Strikesettlement.php	2026-11-12 15:42:55.891179800 +0530
+@@ -74,17 +74,20 @@
+ 
+     // AJAX: academies within a zone (zone -> academy cascading dropdown)
+     public function get_academies() {
++        if(!$this->mdl_common->accessauth('strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $zone_id = (int) $this->input->post('zone_id');
+         $academies = $zone_id ? $this->get_academies_for_zone($zone_id) : [];
+         echo json_encode($academies);
+     }
+ 
+     public function strike_settlement() {
++        if(!$this->mdl_common->accessauth('strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $data['zones'] = $this->get_zones();
+         $this->load->view('admin/strike_settlement_management/strike_settlement', $data);
+     }
+ 
+     public function strike_settlement_listing() {
++        if(!$this->mdl_common->accessauth('strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $sql = 'SELECT ss.*, z.zone AS zone_name, a.academy AS academy_name
+                 FROM strike_settlement ss
+                 LEFT JOIN zone z ON z.zone_id = ss.zone_id
+@@ -177,6 +180,7 @@
+     }
+ 
+     public function add_strike_settlement() {
++        if(!$this->mdl_common->accessauth('add_strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $settlement_id = $this->uri->segment(3);
+         $data['update'] = 0;
+         $data['row']    = null;
+@@ -204,6 +208,7 @@
+     }
+ 
+     public function save_strike_settlement() {
++        if(!$this->mdl_common->accessauth('add_strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $this->load->library('form_validation');
+         $this->form_validation->set_rules('zone_id', 'Zone', 'required|integer');
+         $this->form_validation->set_rules('academy_id', 'Academy', 'required|integer');
+@@ -244,6 +249,7 @@
+     }
+ 
+     public function update_strike_settlement() {
++        if(!$this->mdl_common->accessauth('add_strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $settlement_id = $this->input->post('settlement_id');
+ 
+         $this->db->where('settlement_id', $settlement_id);
+@@ -296,6 +302,7 @@
+ 
+     // AJAX: mark a record resolved + upload settlement document (called from the "Resolved" button on the listing)
+     public function resolve_strike_settlement() {
++        if(!$this->mdl_common->accessauth('add_strike_settlement')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (permissions)
+         $settlement_id = (int) $this->input->post('settlement_id');
+ 
+         $this->db->where('settlement_id', $settlement_id);

@@ -1,0 +1,59 @@
+# Performance and security check, 2026-11-26
+
+Read-only. Nothing in the app, the test DB or the assets was changed. The full Pest suite was running in the background throughout and was left alone.
+Security findings come from three code reviews (auth/session/SSO; module authorization; files/output/integrations). "Confirmed" means the code path was traced end to end, not exploited.
+
+## Performance: breaking points
+
+Measured on this machine (16 logical CPUs, XAMPP Apache 2.4.58 mpm_winnt 150 threads, PHP 8.3 ZTS, MariaDB 10.4, DB `transport2` = 1,036 MB).
+
+| # | Breaking point | Evidence | Where |
+|---|---|---|---|
+| P1 | **OPcache not loaded.** Every request recompiles the framework. | `/up` (empty health check, no DB, no session) takes **~490 ms** at 1 user. In-process page render is ~80-130 ms, so ~400 ms is pure compile/boot. | `C:\xampp\php\php.ini`: `;zend_extension=opcache`, `;opcache.enable=1` |
+| P2 | **Throughput ceiling ~20 req/s.** | `ab` on `/up`: c=1 2 req/s · c=10 13.5 req/s (p95 766 ms) · c=25 17 req/s (p95 1.7 s) · c=50 19.7 req/s (p95 2.9 s, max 3.1 s). No connection errors or 5xx up to 50 (the "failed" counts were body-length variance only). Not pushed past 50 because the suite was running: **rerun c=100/150/200 when idle** to find where Apache's 150 threads queue/reject. | — |
+| P3 | **MariaDB buffer pool 16 MB for a 1 GB DB.** Hot tables (`vehicle_attendance_apk` 55 MB, `trust_vehicle` 24 MB, `route_location_apk` 119 MB) cannot stay in memory. | `@@innodb_buffer_pool_size` = 16 MB; slow log off. | `C:\xampp\mysql\bin\my.ini` |
+| P4 | **Dashboard: 2.6 s** (cold cache), 27 queries, ~1.8 s in SQL. Slowest: `vehicle_attendance_apk ... IGNORE INDEX (idx_vehicle_date, idx_academy_date) where status = ?`: a deliberate full scan, 346 ms. | `/dashboard` | `app/Queries/Dashboard/*` |
+| P5 | **GPS report: 1.7 s, 1.9 MB HTML.** Slowest query 909 ms: `MAX(CONCAT(bill_day, ' ', LPAD(trust_vehicle_id…)))` latest-bill-per-vehicle subquery over `trust_vehicle`. | `/gps/report` | `App\Services\Gps\GpsReport` |
+| P6 | **Home: 1.4 s, 83 queries** (cold cache). | `/` | `App\Shell\ManagementFigures`, `HomePage` |
+| P7 | **Service Schedule due lists: ~1.1-1.2 s each.** `trust_vehicle where vehicle_id in (…)` ~160 ms, then PHP computation. | `/service-schedule/due/*`, `?category=1` | `ServiceScheduleQuery` |
+| P8 | **Heatmap 0.9 s** (one 533 ms join on `students_route_apk`/stoppage). | `/maps/heatmap?academies[0]=10` | `HeatmapQuery` |
+| P9 | **Format page 0.8 s with 2 queries:** `LegacyUploads::path()` calls S3 `exists()` on every render (and every Livewire re-render). Same pattern wherever `path()` is used in render. | `/formats/{id}` | `app/Support/LegacyUploads.php:179`, `FormatShow::render` |
+| P10 | **N+1 suspects:** `/maps/vehicles?academy=10` 73 queries, `/documents/issued` 56, `/advances` 36. | — | respective Query classes |
+| P11 | **Huge pages:** staff-in-van report 2.2 MB, staff-in-van create/edit 1.7 MB (`stoppage` select of every stop, 146 ms), gps/report 1.9 MB, special-tours report 1.5 MB, gps/access/create 1.35 MB, documents?category=9 1.1 MB. Every page is ≥190 KB (the shell/sidebar). | — | views |
+| P12 | **Wide tables:** `driver` 96 MB / 2,669 rows, `staff` 48 MB / 2,003 rows: any `select *` on them is expensive. | information_schema | — |
+| P13 | Config/routes/views not cached (fine locally; run `php artisan optimize` in production). | `bootstrap/cache` has no `config.php`/`routes-*.php` | — |
+
+All 196 pages of the `migration:check` smoke answered 200 on real data. Timing script: `page_timing.php` (scratchpad; reusable: it reflects into `MigrationCheck::checkPages()` and times each request).
+
+## Security
+
+No critical or high finding. No auth bypass, SSO forgery, SQL injection, XSS sink, SSRF or unauthenticated module route found. CSV exports are formula-safe; uploads are content-checked; downloads are record-checked.
+
+| # | Sev. | Finding | Where | Confidence |
+|---|---|---|---|---|
+| S1 | Medium | **Password limiter bypass by accent variants.** Limiter key is `sha1(mb_strtolower(identifier))`, lookup is on `utf8mb4_general_ci` columns (accent-insensitive: verified on the real DB), so `rájesh`, `ràjesh`… each get a fresh 5-try bucket for the same account; email/username/employee id are three more buckets. | `app/Livewire/Auth/PasswordLogin.php:76-78,110-113`; `app/Auth/Password/PasswordLogin.php:30-34` | Confirmed (collation checked) |
+| S2 | Medium | **Vendor vehicle assignment crosses academies.** `freeVehicles()` has no academy filter; `vehicleId` only validated as integer. Academy-limited staff can see and grab another academy's free vendor vehicles. | `app/Queries/Vendor/VendorQuery.php:109-120`; `Services/Vendor/VendorVehicles::assign`; `Livewire/Vendor/VendorVehiclesPage.php:44-62,95` | Confirmed |
+| S3 | Medium | **Targeted OTP lockout.** Anyone can submit a victim's number 5×/hour: each send burns the previous code, then the number is limited for the hour (plus 5 WhatsApps). | `Livewire/Auth/Login.php:42`; `Auth/Otp/OtpLogin.php:51-53,97-108` | Confirmed |
+| S4 | Medium (availability) | **Per-IP limits without trusted proxies.** An office behind one NAT shares 10 OTP sends/hour; behind a reverse proxy/CDN the whole user base shares them. | `Login.php:41-42`; `PasswordLogin.php:36-37,78-79`; `bootstrap/app.php` (no `trustProxies`) | Confirmed; impact depends on network |
+| S5 | Medium (deploy-dependent) | **Local `legacy_uploads` disk = CI3's public `assets/uploads`.** With the local driver, files (vendor PAN/Aadhaar/bank docs, proofs) are reachable without login at guessable `<unix time>.<ext>` names. Currently `.env` uses `s3`; then exposure depends on the bucket being private (no ACL set). | `config/filesystems.php:47-54`; `Support/LegacyUploads.php:82-99` | Plausible |
+| S6 | Low-Med | **Secrets can reach `laravel.log`.** Exception messages for GETs with the key in the URL are logged: Google server key, UltraMsg token. | `Services/Maps/RouteLegs.php:82`; `Services/Maps/StopDistances.php:65`; `Integrations/WhatsApp/UltramsgClient.php:41-43` | Plausible (Guzzle message format) |
+| S7 | Low-Med | **OTP send leaks which numbers are staff by timing** (synchronous UltraMsg call only for active staff). | `OtpLogin.php:36-44,65` | Confirmed |
+| S8 | Low-Med | **CSP `'unsafe-eval'` + Alpine** means any HTML injection runs script via `x-init` without a nonce; `maps.googleapis.com` host allow-list without `strict-dynamic`. No injection sink found today. | `Http/Middleware/SecurityHeaders.php:49-50` | Confirmed (policy) |
+| S9 | Low-Med | **CI3 on the same origin** (`/transport` and `/transport2`): any CI3 XSS can drive the Laravel session (fetch + CSRF token). | `config/legacy.php:5` | Plausible (if production shares the host) |
+| S10 | Low | Fuel entry target (vehicle/generator) not academy-scoped; odometer validation may reveal another academy's last reading. | `Queries/Fuel/FuelQuery.php:111-122`; `Livewire/Fuel/EntryForm.php:~138-155` | Write confirmed; leak plausible |
+| S11 | Low | Advances: approver can approve their own advance (no separation of duties); `approve()` ignores `$by`. | `Livewire/Installments/AdvanceShow.php:58-80`; `Services/Installments/Advances.php:69-76` | Confirmed (likely CI3 parity) |
+| S12 | Low | Task managers can accept their own completed assignment (100 points). | `Services/Task/TaskAccess::canDecide`; `Services/Task/Tasks.php:112-134` | Plausible |
+| S13 | Low | GPS access edit page authorizes `add_gps_access` in mount/render (reads anyone's grants); `save` always needs `update_gps_access` (add-only users can't create). | `Livewire/Gps/AccessForm.php:41,73` | Confirmed |
+| S14 | Low | Gate checked in mount and actions but not on re-render in several components (permission removal not effective until reload): ServiceSchedule, FormatShow, CandidateShow, Strike, Software AcademyDevices/ShiftTimings, NotificationList, Agency. | listed files | Confirmed (read-only, time-limited) |
+| S15 | Low | SSO `refuseCrossSite` blocks only `cross-site`; links from WhatsApp/address bar (`none`) can plant the attacker's session (`/sso/consume`) or log the victim out (`/sso/logout`). | `Http/Controllers/SsoController.php:17-43,74-78` | Confirmed |
+| S16 | Low | OTP: no daily cap or alert: 25 guesses/hour per number indefinitely. | `Login.php:42,86-87`; `OtpLogin.php:20-22` | Arithmetic |
+| S17 | Low | Access-gate password may be the CI3 literal in git (`login:access-password --from-legacy`). Stale comment at `Auth/Password/PasswordLogin.php:14`. | `Console/Commands/SetLoginAccessPassword.php:45-58` | Depends on how it was set |
+| S18 | Low | 24-hour presigned S3 links stored in `whatsapp_*_logs.file_url` (readable by CI3). | `Services/Notification/AttachmentSends.php:33,41`; `BulkMessages.php:47,63` | Confirmed |
+| S19 | Low | Bulk WhatsApp accepts `.zip` without inner inspection (admin only). | `app/Rules/AllowedDocument.php:36` | Confirmed |
+| S20 | Low | Bulk tick run from the status page can exceed the web request and keep the batch lock for 10 min. | `Livewire/Notification/BulkStatus.php:39` | Plausible |
+| S21 | Low | No `config/livewire.php`: temporary uploads on defaults (12 MB, any type, 60/min), disk-fill by a signed-in user. | — | Plausible |
+| S22 | Low (KNOWN) | Grouped slug check is "has slug and has group", not "slug in group"; applies to every `['slug', group]` check. Ungrouped slugs (`tour`, `formats`, `map`, `history`, `live`…) not verified unique in `menu`. | `Auth/MenuPermission.php:39-51` | Known |
+| S23 | Info | `league/csv` 9.29.0 advisory (CharsetConverter DoS): only reachable via Filament `ImportAction`, which the app does not use. `composer update league/csv` clears it. `npm audit`: 0. | `composer audit` | Confirmed |
+| S24 | Info (prod) | Headers leak versions (`Server: Apache/2.4.58 … PHP/8.3.36`, `X-Powered-By`); no HSTS. `.env.example` ships `APP_ENV=local`, `APP_DEBUG=true` (a copied prod `.env` would expose debug pages and `/ui-kit`). | Apache `ServerTokens`/`expose_php`; `.env.example` | Confirmed |
+
+Solid: OTP storage/verify (HMAC, atomic attempts, single use), session regeneration, logout (POST+CSRF), SSO token/nonce, all rate limiters hit-before-compare, `Staff` `$guarded = ['*']`, every module's write actions re-check Gate + academy (except S2/S10), all 11 file controllers record-checked, 17 CSV exports formula-safe, SQL bound everywhere, outbound hosts fixed HTTPS with TLS on, scheduled sends locked and claimed.

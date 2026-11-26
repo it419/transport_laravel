@@ -1,0 +1,142 @@
+diff -ru a/application/controllers/Log.php b/application/controllers/Log.php
+--- a/application/controllers/Log.php	2026-11-16 15:17:05.796604400 +0530
++++ b/application/controllers/Log.php	2026-11-16 15:17:05.932627400 +0530
+@@ -39,6 +39,7 @@
+ 	}
+ 	
+ 	public function vehicle_log(){
++		if(!$this->mdl_common->accessauth('vehicle_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 	    $vdata = $this->mdl_common->custom_query_for_result('SELECT vehicle_id,rc_number FROM vehicle WHERE 1=1 AND hold_type=0 AND status=1 AND vehicle_approval_status=1');
+ 		if($vdata['num_rows']){
+ 		    $data['vehicle'] = $vdata['result'];
+@@ -47,7 +48,7 @@
+ 		$this->load->view('admin/log_management/vehicle_log',$data);
+ 	}
+ 	
+-	public function list_vehicle_log_backup(){
++	private function list_vehicle_log_backup(){
+ 	    
+ 		//echo '<pre>'; print_r($_POST); echo '</pre>'; //die;
+ 		//$column = array('0'=>'vehicle_id','1'=>'zone_id','2'=>'academy_id','3'=>'vehicle_type','4'=>'vehicle_sub_type','5'=>'rc_number','6'=>'added_date');
+@@ -55,7 +56,7 @@
+ 		$sql = "SELECT * FROM vehicle_academy WHERE 1=1 "; //AND academy_id=61
+ 		
+ 		if($this->input->post('academy_id')!=''){
+-			$sql .= ' AND academy_id='.$this->input->post('academy_id');
++			$sql .= ' AND academy_id='.(int) $this->input->post('academy_id');
+ 		}
+ 		
+ 		$result = $this->mdl_common->get_all($tbl='staff_academy',$sql,$column='',$order_by=array('added_date','ASC'));
+@@ -160,6 +161,7 @@
+ 	}
+ 	
+ 	public function list_vehicle_log(){
++		if(!$this->mdl_common->accessauth('vehicle_log') && !$this->mdl_common->accessauth('edit_vehicle')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 		
+ 		//echo '<pre>'; print_r($_POST); echo '</pre>'; die('123');
+ 		//$column = array('0'=>'staff_log_id ','1'=>'staff_id','2'=>'old_status','3'=>'new_status','4'=>'added_date');
+@@ -167,11 +169,11 @@
+ 		$sql = "SELECT * FROM vehicle_academy WHERE 1=1 "; //AND academy_id=61
+ 		
+ 		if($this->input->post('logtype')!=''){
+-			$sql .= ' AND logtype='.$this->input->post('logtype');
++			$sql .= ' AND logtype='.(int) $this->input->post('logtype');
+ 		}
+ 		
+ 		if($this->input->post('vehicle_id')!=''){
+-			$sql .= ' AND vehicle_id='.$this->input->post('vehicle_id');
++			$sql .= ' AND vehicle_id='.(int) $this->input->post('vehicle_id');
+ 		}
+ 		
+ 		$result = $this->mdl_common->get_all($tbl='vehicle_academy',$sql,$column='',$order_by=array('added_date','DESC'));
+@@ -304,6 +306,7 @@
+ 	}
+ 	
+ 	public function staff_log(){
++		if(!$this->mdl_common->accessauth('staff_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 	    
+ 	    $sdata = $this->mdl_common->custom_query_for_result('SELECT staff_id,first_name,last_name FROM staff WHERE 1=1');
+ 		$data = array();
+@@ -315,6 +318,7 @@
+ 	}
+ 	 
+ 	public function list_staff_log(){
++		if(!$this->mdl_common->accessauth('staff_log') && !in_array($this->role, array('admin', 'office_staff_type_2'), true)){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 		
+ 		//echo '<pre>'; print_r($_POST); echo '</pre>'; die('123');
+ 		//$column = array('0'=>'staff_log_id ','1'=>'staff_id','2'=>'old_status','3'=>'new_status','4'=>'added_date');
+@@ -324,12 +328,12 @@
+ 		}else{
+     		$sql = "SELECT * FROM staff_log WHERE 1=1 "; 
+     		if($this->input->post('log_type')!=''){
+-    			$sql .= ' AND log_type='.$this->input->post('log_type');
++    			$sql .= ' AND log_type='.(int) $this->input->post('log_type');
+     		}else{
+     			$sql .= ' AND log_type=1';
+     		}
+     		if($this->input->post('staff_id')!=''){
+-    			$sql .= ' AND staff_id='.$this->input->post('staff_id');
++    			$sql .= ' AND staff_id='.(int) $this->input->post('staff_id');
+     		}
+ 		}
+ 		
+@@ -427,6 +431,7 @@
+ 	}
+ 
+     public function stoppage_log(){
++		if(!$this->mdl_common->accessauth('stoppage_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 	    
+ 	    $sql_aca = "SELECT vehicle_id,rc_number FROM vehicle WHERE 1=1 AND vehicle_approval_status=1 AND status = 1 AND hold_type=0";
+ 		$result = $this->mdl_common->custom_query_for_result($sql_aca);
+@@ -445,6 +450,7 @@
+ 	}
+ 	 
+ 	public function list_stoppage_log(){
++		if(!$this->mdl_common->accessauth('stoppage_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 		
+ 		//echo '<pre>'; print_r($_POST); echo '</pre>'; die('123');
+ 		//$column = array('0'=>'staff_log_id ','1'=>'staff_id','2'=>'old_status','3'=>'new_status','4'=>'added_date');
+@@ -452,11 +458,11 @@
+ 		$sql = "SELECT * FROM stoppage_log WHERE 1=1 "; 
+ 		
+ 		if($this->input->post('vehicle_id')!=''){
+-			$sql .= ' AND vehicle_id="'.$this->input->post('vehicle_id').'"';
++			$sql .= ' AND vehicle_id="'.(int) $this->input->post('vehicle_id').'"';
+ 		}
+ 		
+ 		if($this->input->post('stoppage_id')!=''){
+-			$sql .= ' AND stoppage_id="'.$this->input->post('stoppage_id').'"';
++			$sql .= ' AND stoppage_id="'.(int) $this->input->post('stoppage_id').'"';
+ 		}
+ 		
+ 		$result = $this->mdl_common->get_all($tbl='stoppage_log',$sql,$column=NULL,$order_by=array('added_date','DESC'));
+@@ -505,6 +511,7 @@
+ 	}
+ 
+ 	public function vehicle_discontinue_log(){
++		if(!$this->mdl_common->accessauth('vehicle_discontinue_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 	   // $vdata = $this->mdl_common->custom_query_for_result('SELECT vehicle_id,rc_number FROM vehicle WHERE 1=1 AND hold_type=0 AND status=1 AND vehicle_approval_status=1');
+ 	    $vdata = $this->mdl_common->custom_query_for_result('SELECT v.vehicle_id, v.rc_number
+ 																FROM (
+@@ -527,6 +534,7 @@
+ 	}
+ 
+ 	public function list_vehicle_discontinue_log(){
++		if(!$this->mdl_common->accessauth('vehicle_discontinue_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 5)
+ 		$sql = "SELECT vd.discontinue_date, vd.vehicle_type, vd.remarks, v.rc_number, v.academy_id, vul.driver_id, vul.driver_unassign, vul.conductor_id, vul.conductor_unassign, vul.vendor_id, vul.vendor_unassign
+ 				FROM vehicle_discontinued vd
+ 				LEFT JOIN vehicle v ON v.vehicle_id = vd.vehicle_id
+@@ -535,12 +543,9 @@
+ 				"; 
+ 		
+ 		if($this->input->post('vehicle_id')!=''){
+-			$sql .= ' AND vd.vehicle_id="'.$this->input->post('vehicle_id').'"';
++			$sql .= ' AND vd.vehicle_id="'.(int) $this->input->post('vehicle_id').'"';
+ 		}
+ 		
+-		if($this->input->post('stoppage_id')!=''){
+-			$sql .= ' AND stoppage_id="'.$this->input->post('stoppage_id').'"';
+-		}
+ 		$result = $this->mdl_common->get_all($tbl='vehicle_discontinued',$sql,$column=NULL,$order_by=array('vd.added_date','DESC'));
+ 		//$result = $this->mdl_common->custom_query_for_result($sql);
+ 		if($result['response']){

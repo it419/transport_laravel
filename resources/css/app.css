@@ -1,0 +1,356 @@
+@import 'tailwindcss';
+/*
+ * Filament's stylesheets are NOT imported here: they tripled this file (724 KB) for components no page used.
+ * A ported module that uses Filament tables/forms adds a separate Vite entry with the imports it needs
+ * and loads it with @push('styles') plus @filamentStyles/@filamentScripts on that page only.
+ */
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+@source '../../app/Shell/**/*.php';
+@source '../../app/Livewire/Shell/**/*.php';
+
+/*
+ * Design tokens: see docs/ui/design-system.md.
+ * Palette "Navy + Gold": a light cool-grey canvas, white surfaces with hairline borders, deep navy for text and
+ * primary actions, a professional blue for links, focus and data, the logo's amber as a sparing accent.
+ * Shape: 6px controls (rounded-md), 8px cards (rounded-lg). Depth comes from borders, not shadows.
+ * Screens use the semantic names (canvas, surface, line, ink…), which switch for dark mode.
+ */
+/* Map marker kinds (x-ui.map and its legends: bg-map-place, …). Static: map.js reads them at runtime, so they must
+   exist even when no class uses them. */
+@theme static {
+    --color-map-place: #1e3a8a;
+    --color-map-vehicle: #b45309;
+    --color-map-report: #0f766e;
+    --color-map-pick: #b91c1c;
+    --color-map-near: #a16207;
+}
+
+@theme {
+    --font-sans:
+        'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Shell: sidebar, login brand panel */
+    --color-navy-50: #f1f4fa;
+    --color-navy-100: #e2e8f3;
+    --color-navy-200: #c5d0e6;
+    --color-navy-300: #9aabcf;
+    --color-navy-400: #6a80b0;
+    --color-navy-500: #4a5f91;
+    --color-navy-600: #384a76;
+    --color-navy-700: #2c3a5e;
+    --color-navy-800: #1f2a46;
+    --color-navy-900: #152036;
+    --color-navy-950: #0c1424;
+
+    /* Accent: taken from the Kalgidhar Society logo */
+    --color-gold-50: #fdf8ec;
+    --color-gold-100: #faedc9;
+    --color-gold-200: #f4d98f;
+    --color-gold-300: #eec15a;
+    --color-gold-400: #e7aa3a;
+    --color-gold-500: #d9901f;
+    --color-gold-600: #bc7117;
+    --color-gold-700: #9c5417;
+    --color-gold-800: #80431a;
+    --color-gold-900: #6a3819;
+
+    /* Primary: buttons, links, focus rings, single-series data */
+    --color-primary-50: #eff5ff;
+    --color-primary-100: #dbe8fe;
+    --color-primary-200: #bfd6fe;
+    --color-primary-300: #93bbfd;
+    --color-primary-400: #609afa;
+    --color-primary-500: #3b7bf6;
+    --color-primary-600: #2563eb;
+    --color-primary-700: #1d4fd8;
+    --color-primary-800: #1e41af;
+    --color-primary-900: #1e3a8a;
+}
+
+/* Semantic surface and text tokens: one name, a light and a dark value. */
+@theme inline {
+    --color-canvas: var(--app-canvas);
+    --color-surface: var(--app-surface);
+    --color-surface-muted: var(--app-surface-muted);
+    --color-line: var(--app-line);
+    --color-line-strong: var(--app-line-strong);
+    --color-ink: var(--app-ink);
+    --color-ink-muted: var(--app-ink-muted);
+    --color-ink-subtle: var(--app-ink-subtle);
+    --color-sidebar: var(--app-sidebar);
+    --color-sidebar-hover: var(--app-sidebar-hover);
+    --color-sidebar-active: var(--app-sidebar-active);
+}
+
+:root {
+    --app-canvas: #f5f6f8;
+    --app-surface: #ffffff;
+    --app-surface-muted: #f8f9fb;
+    --app-line: #e5e7eb;
+    --app-line-strong: #d1d5db;
+    --app-ink: #0f1a2e;
+    --app-ink-muted: #334155; /* a step darker (21-11-2026) */
+    --app-ink-subtle: #475569; /* >= 7:1 on every light surface */
+    /* Sidebar: soft navy tint; hovered and active rows turn white */
+    --app-sidebar: #dbe3ef;
+    --app-sidebar-hover: #e8edf5;
+    --app-sidebar-active: #ffffff;
+    --app-sidebar-subtle: #334155; /* headings and counts on the tint: 8.6:1 */
+    --app-sidebar-muted: #1e293b; /* menu items on the tint: 11.6:1 */
+    color-scheme: light;
+}
+
+.dark {
+    /* "Midnight": the login's near-black, with each layer a clear step lighter, and gold as the accent.
+       Grey text keeps >= 5.6:1 on every layer. */
+    --app-canvas: #07080a;
+    --app-surface: #111215;
+    --app-surface-muted: #17181c;
+    --app-line: #24252b;
+    --app-line-strong: #34353c;
+    --app-ink: #e7e7ea;
+    --app-ink-muted: #a4a4ad;
+    --app-ink-subtle: #94949e;
+    --app-sidebar: #0b0c0f;
+    --app-sidebar-hover: #15161a;
+    --app-sidebar-active: #1c1d22;
+    --app-sidebar-subtle: #94949e;
+    --app-sidebar-muted: #a4a4ad;
+    /* Cards lift off the page: a faint highlight along the top edge and a soft shadow */
+    --app-card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 1px 3px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+@variant dark (&:where(.dark, .dark *));
+
+@layer base {
+    :focus-visible {
+        outline: 2px solid var(--color-primary-500);
+        outline-offset: 2px;
+    }
+    .dark :focus-visible {
+        outline-color: var(--color-gold-400);
+    }
+}
+
+/* Thin, quiet scrollbars for the panel, the canvas and the command palette */
+.scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-strong) transparent;
+}
+
+/* Cards and panels: nothing in light mode (borders do the work), a lift in dark mode */
+:root {
+    --app-card-shadow: none;
+}
+
+@utility shadow-card {
+    box-shadow: var(--app-card-shadow);
+}
+
+@utility shadow-soft {
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+
+@layer base {
+    body {
+        font-feature-settings: 'cv11', 'ss01';
+    }
+}
+
+/*
+ * Data tables (x-ui.table). Compact rows, sticky header, numbers right-aligned with tabular figures.
+ */
+@layer components {
+    .ui-table {
+        @apply w-full border-separate border-spacing-0 text-left text-sm;
+    }
+    .ui-table thead th {
+        @apply sticky top-0 z-10 border-b border-line bg-surface-muted px-3 py-2 text-xs font-medium whitespace-nowrap text-ink-subtle;
+    }
+    .ui-table tbody td {
+        @apply border-b border-line px-3 py-2 align-middle text-ink;
+    }
+    .ui-table tbody tr:last-child td {
+        @apply border-b-0;
+    }
+    .ui-table tbody tr {
+        @apply transition-colors hover:bg-surface-muted;
+    }
+    .ui-table .num {
+        @apply text-right tabular-nums;
+    }
+
+    /* Form controls (x-ui.input, x-ui.select, x-ui.textarea) */
+    .ui-control {
+        @apply block w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink shadow-soft placeholder:text-ink-subtle focus:border-primary-500 focus:ring-3 focus:ring-primary-500/15 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-subtle;
+    }
+    .ui-control[aria-invalid='true'] {
+        @apply border-red-500 focus:border-red-500 focus:ring-red-500/15;
+    }
+}
+
+/*
+ * Sidebar (components/shell/sidebar.blade.php). Short classes because the menu repeats them ~300 times.
+ * Collapsed (large screens): .sb-label hides and rows centre their icon.
+ */
+@layer components {
+    .sb-row {
+        @apply flex h-10 items-center gap-2.5 rounded-md px-2 text-ink-muted transition-colors hover:bg-sidebar-hover hover:text-ink lg:h-9;
+    }
+    .sb-row[aria-current='page'] {
+        @apply bg-sidebar-active font-medium text-ink shadow-[inset_2px_0_0_var(--color-gold-500),0_1px_2px_rgb(15_23_42/0.06)];
+    }
+    /* Coloured icon tile in front of a sidebar row (the colour comes from the area) */
+    .sb-tile {
+        @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-md;
+    }
+    .sb-sub {
+        @apply block truncate rounded-md px-2 py-2 text-ink-muted hover:bg-sidebar-hover hover:text-ink lg:py-1.5;
+    }
+    .sb-page {
+        @apply block truncate rounded-md px-2 py-2 text-[13px] text-ink-muted hover:bg-sidebar-hover hover:text-ink lg:py-1;
+    }
+    .sb-page[aria-current='page'] {
+        @apply bg-sidebar-active font-medium text-ink shadow-soft;
+    }
+}
+
+/* Inside the sidebar, grey text is darker than elsewhere so it reads well on the tinted background */
+.sb-scope {
+    --app-ink-muted: var(--app-sidebar-muted);
+    --app-ink-subtle: var(--app-sidebar-subtle);
+}
+
+@media (width >= 64rem) {
+    [data-collapsed='true'] .sb-label {
+        display: none;
+    }
+    [data-collapsed='true'] .sb-row {
+        justify-content: center;
+        padding-inline: 0;
+    }
+    [data-collapsed='true'] .sb-row .sb-tile {
+        height: 2rem;
+        width: 2rem;
+    }
+}
+
+/*
+ * Motion. One vocabulary for the whole app: things arrive (fade-up, step-in), grow (grow-y, grow-x),
+ * and a few ambient loops on the login page only. Delays are set inline (style="animation-delay: 120ms").
+ * Everything stops for people who ask the OS to reduce motion (see the media query below).
+ */
+@theme {
+    --animate-fade-up: fade-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-step-in: step-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-shake: shake 0.42s ease-in-out;
+    --animate-grow-y: grow-y 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-grow-x: grow-x 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-glow-drift: glow-drift 18s ease-in-out infinite alternate;
+    --animate-pulse-ring: pulse-ring 2.6s ease-out infinite;
+    --animate-shimmer: shimmer 2.4s linear infinite;
+    --animate-caret: caret 1s steps(1) infinite;
+    --animate-bus-x: bus-x 6s linear infinite;
+    --animate-draw: draw 1.3s cubic-bezier(0.65, 0, 0.35, 1) both;
+    --animate-fade-in: fade-in 0.8s ease-out both;
+    --animate-pop: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+
+    @keyframes fade-up {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: none; }
+    }
+    @keyframes step-in {
+        from { opacity: 0; transform: translateX(16px); }
+        to { opacity: 1; transform: none; }
+    }
+    @keyframes shake {
+        0%, 100% { transform: none; }
+        20% { transform: translateX(-6px); }
+        40% { transform: translateX(5px); }
+        60% { transform: translateX(-3px); }
+        80% { transform: translateX(2px); }
+    }
+    @keyframes grow-y {
+        from { transform: scaleY(0); }
+        to { transform: scaleY(1); }
+    }
+    @keyframes grow-x {
+        from { transform: scaleX(0); }
+        to { transform: scaleX(1); }
+    }
+    @keyframes glow-drift {
+        from { transform: translate3d(-4%, -3%, 0) scale(1); }
+        to { transform: translate3d(5%, 4%, 0) scale(1.12); }
+    }
+    @keyframes pulse-ring {
+        0% { transform: scale(0.6); opacity: 0.7; }
+        100% { transform: scale(2.4); opacity: 0; }
+    }
+    @keyframes shimmer {
+        from { transform: translateX(-120%) skewX(-20deg); }
+        to { transform: translateX(220%) skewX(-20deg); }
+    }
+    /* For paths with pathLength="1" stroke-dasharray="1": the line draws itself from start to end */
+    @keyframes draw {
+        from { stroke-dashoffset: 1; }
+        to { stroke-dashoffset: 0; }
+    }
+    @keyframes fade-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    @keyframes pop {
+        from { transform: scale(0); }
+        to { transform: scale(1); }
+    }
+    @keyframes bus-x {
+        from { left: -2%; }
+        to { left: 100%; }
+    }
+    @keyframes caret {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0; }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0s !important; /* staggered items must not wait invisibly */
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    /* Purely decorative moving parts are removed, not just frozen */
+    .motion-decor {
+        display: none !important;
+    }
+}
+
+/* x-ui.map: the draggable "chosen point" pin (a CSS dot; Leaflet's image markers don't survive bundling). */
+.map-pin {
+    border-radius: 9999px;
+    background: var(--color-map-pick);
+    border: 3px solid #ffffff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+    cursor: grab;
+}
+.leaflet-container {
+    font: inherit;
+}
+/* Graphite dark mode: dim the (light) map tiles so the map doesn't glare. */
+.dark .leaflet-tile-pane {
+    filter: brightness(0.7) contrast(1.1);
+}

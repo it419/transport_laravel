@@ -1,0 +1,90 @@
+diff -ru a/application/controllers/Document.php b/application/controllers/Document.php
+--- a/application/controllers/Document.php	2026-11-14 14:58:58.365175400 +0530
++++ b/application/controllers/Document.php	2026-11-14 14:58:58.488699300 +0530
+@@ -64,24 +64,29 @@
+     }
+     
+     public function save_document() {
++        if(!$this->mdl_common->accessauth('add_document')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 4)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 4)
+         if ($this->input->post('vehicle_sub_type') == '') {
+             $this->session->set_flashdata('error', 'Select Vehicle Sub Type');
+             redirect('document/add_document/');
+         } else {
+             $vehicle_sub_type = $this->input->post('vehicle_sub_type');
+             $vehicle_ids = $this->input->post('vehicle_id');
++            $vehicle_ids = array_map('intval', (array) $vehicle_ids); // HOTFIX (round 4)
++            $allowed_status = array('', 'Not Applicable', 'At Office', 'Issued', 'Photocopy', 'Lost', 'Expired', 'ExpiredOG'); // HOTFIX (round 4)
+             $rc_documents = $this->input->post('rc_document');
+             $permit_documents = $this->input->post('permit_document');
+             $fitness_documents = $this->input->post('fitness_document');
++            $fitness_documents = array_map(function ($v) { return $v === 'Not Applicable1' ? 'Not Applicable' : $v; }, (array) $fitness_documents); // HOTFIX (round 4): the fitness select posts "Not Applicable1" for Not Applicable
+     
+             foreach ($vehicle_ids as $index => $vehicle_id) {
+                 $data = [
+                     //'academy_id' => $academy_ids[$index],
+                     'vehicle_sub_type' => $vehicle_sub_type,
+                     'vehicle_id' => $vehicle_id,
+-                    'rc_document' => $rc_documents[$index],
+-                    'permit_document' => $permit_documents[$index],
+-                    'fitness_document' => $fitness_documents[$index],
++                    'rc_document' => (in_array((string) $rc_documents[$index], $allowed_status, true) ? $rc_documents[$index] : ''), // HOTFIX (round 4)
++                    'permit_document' => (in_array((string) $permit_documents[$index], $allowed_status, true) ? $permit_documents[$index] : ''), // HOTFIX (round 4)
++                    'fitness_document' => (in_array((string) $fitness_documents[$index], $allowed_status, true) ? $fitness_documents[$index] : ''), // HOTFIX (round 4)
+                     'created_by' => $this->staff_id,
+                     'added_date' => date('Y-m-d'),
+                     'status' => 1
+@@ -104,6 +109,7 @@
+     }       
+ 
+     public function get_vehicles() {
++        if(!$this->mdl_common->accessauth('add_document')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 4)
+         //$academy_id = $this->input->post('academy_id');
+         $vehicle_sub_type = $this->input->post('vehicle_sub_type');
+     
+@@ -161,6 +167,7 @@
+     }
+ 
+     public function document_log_listing() {
++        if(!$this->mdl_common->accessauth('document_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 4)
+         $sql="SELECT * FROM document_type WHERE rc_document='Issued' OR permit_document='Issued' OR fitness_document='Issued'";
+ 
+         if($this->input->post('vehicle_id')!=''){
+@@ -394,7 +401,8 @@
+     }
+ 
+     public function add_issued() {
+-        $vehicle_id = $this->input->post('vehicle_id');
++        if(!$this->mdl_common->accessauth('document_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 4)
++        $vehicle_id = (int) $this->input->post('vehicle_id'); // HOTFIX (round 4): was put into SQL and HTML as sent
+     
+         $existing_data = $this->mdl_common->custom_query_for_row('SELECT issued_name, issued_date, issued_file FROM document_type WHERE vehicle_id = "'.$vehicle_id.'"');
+     
+@@ -445,7 +453,9 @@
+     }
+ 
+     public function save_issued() {
+-	    $vehicle_id = $this->input->post('vehicle_id');
++        if(!$this->mdl_common->accessauth('document_log')){ show_error('You are not allowed to do this.', 403); } // HOTFIX (round 4)
++        if($this->input->method() !== 'post'){ show_error('Use the form to do this.', 405); } // HOTFIX (round 4)
++	    $vehicle_id = (int) $this->input->post('vehicle_id'); // HOTFIX (round 4)
+        
+         $issued_name = $this->input->post('issued_name');
+         $issued_date = $this->input->post('issued_date');
+@@ -475,7 +485,7 @@
+         }
+ 	}
+     
+-    public function do_multi_upload($file_single,$folder,$file_type,$key){
++    private function do_multi_upload($file_single,$folder,$file_type,$key){
+         $temp = explode(".", $_FILES[$file_single]["name"]);
+         $newfilename = round(microtime(true)) . '.' . end($temp);
+         $config['file_name'] = $newfilename;
+@@ -520,6 +530,7 @@
+ 	}
+ 
+     public function change_status(){
++        show_404(); // HOTFIX (round 4): updated any table from URL segments; unused by CI3's pages
+ 		echo '<br>table-'.$table = $this->uri->segment(3); 
+ 		echo '<br>url-'.$url = $this->uri->segment(4);
+ 		echo '<br>id_slug-'.$id_slug = $this->uri->segment(5); 

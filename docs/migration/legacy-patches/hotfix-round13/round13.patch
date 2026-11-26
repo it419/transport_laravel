@@ -1,0 +1,256 @@
+diff --git a/application/controllers/Issuenotice.php b/application/controllers/Issuenotice.php
+index 02c983c..3df7a87 100644
+--- a/application/controllers/Issuenotice.php
++++ b/application/controllers/Issuenotice.php
+@@ -27,6 +27,82 @@ class Issuenotice extends CI_Controller {
+ 		$admininfo=$CI->session->userdata('admininfo');	
+ 		$this->role=$admininfo['role'];
+ 		$this->staff_id=$admininfo['staff_id'];	
++		// HOTFIX (round 13): every page and action needs its permission, the any-table and upload helpers are not pages,
++		// and a notice must be to a person of the staff member's academies.
++		$this->hotfix_round13_guard();
++	}
++
++	// HOTFIX (round 13). Page or action => menu slug.
++	private function hotfix_round13_guard() {
++		$method = strtolower($this->router->fetch_method());
++		$need = array(
++			'issue_notice' => 'issue_notice', 'save_issue_notice' => 'issue_notice', 'update_issue_notice' => 'update_issue_notice',
++			'issuenotice' => 'issuenotice', 'issuenotice_listing' => 'issuenotice', 'change_status' => 'deactivate_issuenotice',
++		);
++		if (!isset($need[$method])) {
++			show_404(); // delete_row (any table), do_multi_upload (any type into any folder), getAcademyList, get_staff_by_academy_id, check_login
++		}
++		$notice_id = 0;
++		if (in_array($method, array('issue_notice', 'update_issue_notice', 'change_status'), true)) {
++			// an id is plain digits: CI3 puts the raw text into its SQL ("0x5" passed an (int) check as 0, then loaded notice 5)
++			$raw = $method === 'update_issue_notice' ? (string) $this->input->post('notice_id') : (string) $this->uri->segment($method === 'change_status' ? 7 : 3);
++			if ($raw !== '' && !ctype_digit($raw)) {
++				show_404();
++			}
++		}
++		if ($method === 'issue_notice') {
++			$notice_id = (int) $this->uri->segment(3);
++		} elseif ($method === 'update_issue_notice') {
++			$notice_id = (int) $this->input->post('notice_id');
++		} elseif ($method === 'change_status') {
++			// only what the list's Delete link does: a notice's status set to 0 (it changed any table's rows)
++			if ($this->uri->segment(3) !== 'issuenotice' || $this->uri->segment(4) !== 'issuenotice' || $this->uri->segment(5) !== 'notice_id' || $this->uri->segment(6) !== '0') {
++				show_404();
++			}
++			$notice_id = (int) $this->uri->segment(7);
++		}
++		$slug = ($method === 'issue_notice' && $notice_id) ? 'update_issue_notice' : $need[$method]; // editing needed no permission
++		if (!$this->mdl_common->accessauth($slug)) {
++			$this->session->set_flashdata('error', INVALID_ROLE_MESSAGE);
++			redirect(REDIRECT_INVALID_ROLE);
++		}
++		if ($notice_id || in_array($method, array('update_issue_notice', 'change_status'), true)) {
++			$row = $this->db->select('staff_type, staff_id, vendor_id')->from('issuenotice')->where('notice_id', $notice_id)->where('status', 1)->get()->row();
++			if (!$row || !$this->hotfix_round13_person_ok($row->staff_type, $row->staff_id, $row->vendor_id)) {
++				show_404();
++			}
++		}
++		if (in_array($method, array('save_issue_notice', 'update_issue_notice'), true)) {
++			if ($method === 'save_issue_notice' && (string) $this->input->post('notice_id') !== '') {
++				show_404(); // a new notice's id comes from the table, never from the form
++			}
++			$type = (string) $this->input->post('staff_type');
++			$ok = in_array($type, array('Staff', 'Vendor'), true)
++				&& in_array((string) $this->input->post('notice_type'), array('puntuality', 'misbehave', 'regarding work', 'fake doc/data', 'other'), true)
++				&& $this->hotfix_round13_person_ok($type, $this->input->post('staff_id'), $this->input->post('vendor_id'));
++			if (!$ok) {
++				$this->session->set_flashdata('error', 'Choose staff or vendor, the notice type and a person of your academies.');
++				redirect('issuenotice/issuenotice');
++			}
++		}
++	}
++
++	// HOTFIX (round 13): admins any person; others a vendor of their academies or a staff member with a staff_academy row
++	// in them (as the list shows), not CTS staff (role 6, which the list shows to admins only).
++	private function hotfix_round13_person_ok($type, $staff_id, $vendor_id) {
++		$admin = check_role($this->role) === true;
++		$ids = $admin ? array() : array_map(function ($r) { return (int) $r->academy_id; },
++			$this->db->select('academy_id')->from('staff_academy')->where('staff_id', (int) $this->staff_id)->where('status', 1)->get()->result());
++		if ($type === 'Vendor') {
++			$vendor = $this->db->select('academy_id')->from('vendor')->where('vendor_id', (int) $vendor_id)->get()->row();
++			return $vendor && ($admin || in_array((int) $vendor->academy_id, $ids, true));
++		}
++		$staff = $this->db->select('role_id')->from('staff')->where('staff_id', (int) $staff_id)->get()->row();
++		if (!$staff || $admin) {
++			return (bool) $staff;
++		}
++		return (int) $staff->role_id !== 6 && $ids
++			&& $this->db->from('staff_academy')->where('staff_id', (int) $staff_id)->where_in('academy_id', $ids)->count_all_results() > 0;
+ 	}
+ 	
+ 	public function check_login(){
+@@ -50,7 +126,7 @@ class Issuenotice extends CI_Controller {
+ 		$data['update'] = 0;
+ 		    
+ 	    if($notice_id!=''){
+-		    $ntdata = $this->mdl_common->custom_query_for_row('SELECT * FROM issuenotice WHERE 1=1 AND notice_id='.$notice_id);
++		    $ntdata = $this->mdl_common->custom_query_for_row('SELECT * FROM issuenotice WHERE 1=1 AND notice_id='.(int) $notice_id); // HOTFIX (round 13)
+ 			if($ntdata['num_rows']){
+ 			    $data['row'] = $ntdata['row'];
+ 			    $data['update'] = 1;
+@@ -95,6 +171,10 @@ class Issuenotice extends CI_Controller {
+         if (!empty($_FILES['notice_document']['name'])) {
+             $notice_document = $this->do_multi_upload('notice_document', 'issuenotice/notice_document', $file_type, null);
+             $file_url  = base_url('assets/uploads/issuenotice/notice_document/'.$notice_document);
++            if ($notice_document === false) { // HOTFIX (round 13): nothing saved without the document
++                $this->session->set_flashdata('error', 'The document was not uploaded (JPG, PNG or PDF).');
++                redirect('issuenotice/issue_notice');
++            }
+         }
+     
+         // Prepare data for insertion
+@@ -194,29 +274,24 @@ class Issuenotice extends CI_Controller {
+     	}
+     		
+         $notice_id = $this->input->post('notice_id');
+-        $existing_record = $this->mdl_common->custom_query_for_row('SELECT notice_id FROM issuenotice WHERE notice_id = "'.$notice_id.'"');
++        $existing_record = $this->mdl_common->custom_query_for_row('SELECT notice_id FROM issuenotice WHERE notice_id = '.(int) $notice_id); // HOTFIX (round 13)
+         
+         if (!$existing_record) {
+             $this->session->set_flashdata('error', 'Notice record not found');
+             redirect('issuenotice/issuenotice');
+         }
+         
+-        $file_type = 'jpg|png|pdf|jpeg';
+-        
++        // HOTFIX (round 13): one upload; the old file stays (it was deleted by a name taken from the form); without a new
++        // file the notice keeps its document (it was wiped on every edit).
++        $notice_document = (string) $this->db->select('notice_document')->from('issuenotice')->where('notice_id', (int) $notice_id)->get()->row()->notice_document;
+         if (!empty($_FILES['notice_document']['name'])) {
+-            $notice_document = $this->do_multi_upload('notice_document', 'issuenotice/notice_document', $file_type, null);
+-        } else {
+-            // If no new document is uploaded, keep the existing one
+-            $notice_document = '';
++            $uploaded = $this->do_multi_upload('notice_document', 'issuenotice/notice_document', 'jpg|png|pdf|jpeg', null);
++            if ($uploaded === false) {
++                $this->session->set_flashdata('error', 'The document was not uploaded (JPG, PNG or PDF).');
++                redirect('issuenotice/issue_notice/' . (int) $notice_id);
++            }
++            $notice_document = $uploaded;
+         }
+-        
+-        if(!empty($_FILES['notice_document']['name'])){
+-    		$file_type='jpg|png|pdf|jpeg';
+-    		$notice_document=$this->do_multi_upload('notice_document','issuenotice/notice_document',$file_type,null);
+-    		$this->upload->delete('issuenotice/notice_document/'.$_POST['old_notice_document']);
+-    	}else{
+-    		$notice_document=$this->input->post('old_notice_document');
+-    	}
+     	
+     	$data=array(
+ 			'notice_id' => @$this->input->post('notice_id'),
+@@ -226,9 +301,8 @@ class Issuenotice extends CI_Controller {
+ 		    'vendor_id' => @$this->input->post('vendor_id'),
+ 		    'notice_type' => @$this->input->post('notice_type'),
+ 		    'description' => @$this->input->post('description'),
+-		    'notice_document' => @$this->input->post('notice_document'),
+-			'updated_date' => date('Y-m-d H:i:s'),
+-			'created_by' => $this->staff_id
++		    'notice_document' => $notice_document, // HOTFIX (round 13)
++			'updated_date' => date('Y-m-d H:i:s') // HOTFIX (round 13): the creator is kept (the editor replaced it)
+ 		);
+ 		
+ 		$where = array('notice_id' => $notice_id);
+@@ -413,7 +487,7 @@ class Issuenotice extends CI_Controller {
+         WHERE i.status = 1";
+     
+         if ($year != '' && $month != '') {
+-            $sql .= ' HAVING YEAR(i.added_date) = ' . $year . ' AND MONTH(i.added_date) = ' . $month;
++            $sql .= ' HAVING YEAR(i.added_date) = ' . (int) $year . ' AND MONTH(i.added_date) = ' . (int) $month; // HOTFIX (round 13)
+         }
+         
+         $academy_id_str = $this->get_staff_by_academy_id();
+@@ -467,10 +541,10 @@ class Issuenotice extends CI_Controller {
+                     
+                 $arr[] = array(
+                     $i,
+-                    $row->staff_type,
+-                    $staff_or_vendor,
+-                    $row->notice_type,
+-                    $row->description,
++                    htmlspecialchars((string) $row->staff_type), // HOTFIX (round 13)
++                    htmlspecialchars((string) $staff_or_vendor),
++                    htmlspecialchars((string) $row->notice_type),
++                    htmlspecialchars((string) $row->description),
+                     $row->added_date,
+                     $edit_link
+                 );
+@@ -609,7 +683,7 @@ class Issuenotice extends CI_Controller {
+                 WHERE i.status = 1";
+     
+         if ($year != '' && $month != '') {
+-            $sql .= ' HAVING YEAR(i.added_date) = ' . $year . ' AND MONTH(i.added_date) = ' . $month;
++            $sql .= ' HAVING YEAR(i.added_date) = ' . (int) $year . ' AND MONTH(i.added_date) = ' . (int) $month; // HOTFIX (round 13)
+         }
+         
+         $academy_id_str = $this->get_staff_by_academy_id();
+@@ -663,10 +737,10 @@ class Issuenotice extends CI_Controller {
+                     
+                 $arr[] = array(
+                     $i,
+-                    $row->staff_type,
+-                    $staff_or_vendor,
+-                    $row->notice_type,
+-                    $row->description,
++                    htmlspecialchars((string) $row->staff_type), // HOTFIX (round 13)
++                    htmlspecialchars((string) $staff_or_vendor),
++                    htmlspecialchars((string) $row->notice_type),
++                    htmlspecialchars((string) $row->description),
+                     $row->added_date,
+                     $edit_link
+                 );
+diff --git a/application/views/admin/issuenotice_management/issue_notice.php b/application/views/admin/issuenotice_management/issue_notice.php
+index 2430628..53792ad 100644
+--- a/application/views/admin/issuenotice_management/issue_notice.php
++++ b/application/views/admin/issuenotice_management/issue_notice.php
+@@ -68,7 +68,7 @@
+         							<option value="">Select Role</option>
+         								<?php 
+         									  foreach($role_name AS $rrow){?>
+-        										  <option value="<?php echo $rrow->id;?>" <?php if(isset($row->id) && $rrow->id==$row->id){ echo 'selected';}?>><?php echo $rrow->role_name;?></option>
++        										  <option value="<?php echo $rrow->id;?>" <?php if(isset($row->id) && $rrow->id==$row->id){ echo 'selected';}?>><?php echo htmlspecialchars((string) $rrow->role_name); /* HOTFIX (round 13) */ ?></option>
+         								<?php }?>
+                 				</select>
+                 								
+@@ -91,7 +91,7 @@
+         									       <option value="">Select Employee</option>
+         									           <?php 
+         									               foreach($username AS $urow){?>
+-        										          <option value="<?php echo $urow->staff_id;?>" <?php if(isset($row->staff_id) && $urow->staff_id==$row->staff_id){ echo 'selected';}?>><?php echo $urow->username;?></option>
++        										          <option value="<?php echo $urow->staff_id;?>" <?php if(isset($row->staff_id) && $urow->staff_id==$row->staff_id){ echo 'selected';}?>><?php echo htmlspecialchars((string) $urow->username);?></option>
+         										      <?php }?>
+                 								</select>
+                 								
+@@ -118,7 +118,7 @@
+                                         <?php foreach($vendor_name AS $vrow): ?>
+                                             <option value="<?php echo $vrow->vendor_id; ?>" 
+                                                 <?php if(isset($row->vendor_id) && $vrow->vendor_id == $row->vendor_id): echo 'selected'; endif; ?>>
+-                                                <?php echo $vrow->vendor_name . ' (' . $vrow->pan_no . ')'; ?>
++                                                <?php echo htmlspecialchars($vrow->vendor_name . ' (' . $vrow->pan_no . ')'); ?>
+                                             </option>
+                                         <?php endforeach; ?>
+                                     </select>
+@@ -165,7 +165,7 @@
+ 									    $description = $row->description;
+ 									}
+ 								?>
+-        					<textarea name="description" rows="5" cols="10" required class="form-control"><?php echo $description;?></textarea>
++        					<textarea name="description" rows="5" cols="10" required class="form-control"><?php echo htmlspecialchars((string) $description);?></textarea>
+     					</div>
+     				</div>
+     				
+@@ -235,7 +235,7 @@
+ 					    <input type="hidden" name="notice_id" value="<?php echo $row->notice_id;?>">
+ 					<?php }?>
+ 					<?php if(isset($row->notice_document)){?>
+-        				<input type="hidden" name="old_notice_document" value="<?php echo $row->notice_document;?>">
++        				<input type="hidden" name="old_notice_document" value="<?php echo htmlspecialchars((string) $row->notice_document);?>">
+         			<?php }?>
+ 					<div class="clearfix"></div>
+ 				</div>

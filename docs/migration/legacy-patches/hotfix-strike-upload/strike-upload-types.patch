@@ -1,0 +1,29 @@
+--- a/application/controllers/Strikesettlement.php	2026-11-12 15:13:19.317499200 +0530
++++ b/application/controllers/Strikesettlement.php	2026-11-12 15:13:27.770895600 +0530
+@@ -217,7 +217,7 @@
+ 
+         $document = null;
+         if (!empty($_FILES['document']['name'])) {
+-            $document = $this->do_upload_document('document', 'strikesettlement/document', '*');
++            $document = $this->do_upload_document('document', 'strikesettlement/document', 'pdf|jpg|jpeg|png|doc|docx|xls|xlsx'); // HOTFIX (upload types): was '*', which accepted .php files
+             if ($document === false) {
+                 $this->session->set_flashdata('error', 'Failed to upload document: ' . strip_tags($this->upload->display_errors()));
+                 redirect('strikesettlement/add_strike_settlement');
+@@ -277,7 +277,7 @@
+         ];
+ 
+         if (!empty($_FILES['document']['name'])) {
+-            $document = $this->do_upload_document('document', 'strikesettlement/document', '*');
++            $document = $this->do_upload_document('document', 'strikesettlement/document', 'pdf|jpg|jpeg|png|doc|docx|xls|xlsx'); // HOTFIX (upload types): was '*', which accepted .php files
+             if ($document === false) {
+                 $this->session->set_flashdata('error', 'Failed to upload document: ' . strip_tags($this->upload->display_errors()));
+                 redirect('strikesettlement/add_strike_settlement/' . $settlement_id);
+@@ -315,7 +315,7 @@
+             return;
+         }
+ 
+-        $settlement_document = $this->do_upload_document('settlement_document', 'strikesettlement/settlement_document', '*');
++        $settlement_document = $this->do_upload_document('settlement_document', 'strikesettlement/settlement_document', 'pdf|jpg|jpeg|png|doc|docx|xls|xlsx'); // HOTFIX (upload types): was '*', which accepted .php files
+         if ($settlement_document === false) {
+             echo json_encode(['status' => 'error', 'message' => 'Failed to upload document: ' . strip_tags($this->upload->display_errors())]);
+             return;

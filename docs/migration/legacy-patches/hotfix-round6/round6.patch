@@ -1,0 +1,302 @@
+diff --git a/application/controllers/Software.php b/application/controllers/Software.php
+index 4edc11d..4d9c54a 100644
+--- a/application/controllers/Software.php
++++ b/application/controllers/Software.php
+@@ -27,6 +27,62 @@ class Software extends CI_Controller {
+ 		$admininfo=$CI->session->userdata('admininfo');	
+ 		$this->role=$admininfo['role'];
+ 		$this->staff_id=$admininfo['staff_id'];	
++		// HOTFIX (round 6): every page, data feed and save needs its permission; change_status only for its two links.
++		$this->hotfix_round6_guard();
++	}
++
++	// HOTFIX (round 6). Method => menu slugs (any one is enough). Methods not listed keep their own checks.
++	private function hotfix_round6_guard(){
++		$need = array(
++			'roles' => 'roles', 'roles_listing' => 'roles', 'add_role' => 'add_role|update_role', 'save_role' => 'add_role', 'update_role' => 'update_role',
++			'screens' => 'screens', 'screens_listing' => 'screens', 'add_screen' => 'add_screen|update_screen', 'save_screen' => 'add_screen', 'update_screen' => 'update_screen',
++			'banks' => 'banks', 'banks_listing' => 'banks', 'add_bank' => 'add_bank|update_bank', 'save_bank' => 'add_bank', 'update_bank' => 'update_bank',
++			'brokers' => 'brokers', 'broker_listing' => 'brokers', 'add_broker' => 'add_broker|update_broker', 'save_broker' => 'add_broker', 'update_broker' => 'update_broker',
++			'building' => 'building', 'building_listing' => 'building', 'add_building' => 'add_building|update_building', 'save_building' => 'add_building', 'update_building' => 'update_building',
++			'tour_type' => 'tour_type', 'tour_type_listing' => 'tour_type', 'add_tour_type' => 'add_tour_type|update_tour_type', 'save_tour_type' => 'add_tour_type', 'update_tour_type' => 'update_tour_type',
++			'add_shift_timing' => 'add_shift_timing', 'get_shift_timings' => 'add_shift_timing', 'save_shift_timing' => 'add_shift_timing',
++			'vehicle_category' => 'vehicle_category', 'vehicle_category_listing' => 'vehicle_category', 'add_vehicle_category' => 'add_vehicle_category|update_vehicle_category', 'save_vehicle_category' => 'add_vehicle_category', 'update_vehicle_category' => 'update_vehicle_category',
++			'ct_scan_apk' => 'ct_scan_apk', 'ct_scan_apk_listing' => 'ct_scan_apk',
++			'task_type' => 'task_type', 'task_type_listing' => 'task_type', 'add_task_type' => 'add_task_type|update_task_type', 'save_task_type' => 'add_task_type', 'update_task_type' => 'update_task_type',
++			'edit_versions' => 'edit_versions', 'update_versions' => 'edit_versions',
++			'academy_devices' => 'academy_devices', 'save_academy_devices' => 'update_academy_devices',
++			'credentials' => 'credentials', 'credentials_listing' => 'credentials', 'add_credential' => 'add_credential|update_credential', 'save_credential' => 'add_credential', 'update_credential' => 'update_credential',
++		);
++		$method = strtolower($this->router->fetch_method());
++		if ($method === 'change_status') {
++			// Only the two links CI3 prints: deactivate a broker, switch a credential off or on.
++			$links = array(
++				'brokers/brokers/broker_id/0' => 'delete_broker',
++				'software_credentials/credentials/credential_id/0' => 'update_credential',
++				'software_credentials/credentials/credential_id/1' => 'update_credential',
++			);
++			$key = $this->uri->segment(3).'/'.$this->uri->segment(4).'/'.$this->uri->segment(5).'/'.$this->uri->segment(6);
++			if (isset($links[$key]) && ctype_digit((string) $this->uri->segment(7)) && $this->mdl_common->accessauth($links[$key])) {
++				return;
++			}
++			$this->hotfix_round6_deny(false);
++		}
++		if (!isset($need[$method])) {
++			return;
++		}
++		foreach (explode('|', $need[$method]) as $slug) {
++			if ($this->mdl_common->accessauth($slug)) {
++				return;
++			}
++		}
++		$feed = substr($method, -8) === '_listing' || in_array($method, array('get_shift_timings', 'save_academy_devices'), true);
++		$this->hotfix_round6_deny($feed);
++	}
++
++	private function hotfix_round6_deny($feed){
++		if ($feed) {
++			header('HTTP/1.1 403 Forbidden');
++			header('Content-type: application/json');
++			echo json_encode(array('status' => 0, 'message' => INVALID_ROLE_MESSAGE, 'data' => array()));
++			exit;
++		}
++		$this->session->set_flashdata('error', INVALID_ROLE_MESSAGE);
++		redirect(REDIRECT_INVALID_ROLE);
+ 	}
+ 	
+ 	public function check_login(){
+@@ -66,7 +122,7 @@ class Software extends CI_Controller {
+ 	    //$data = $this->mdl_common->custom_query_for_row('SELECT id FROM roles WHERE id="'.$this->input->post('id').'"');
+ 	     
+         $data=array(
+-            'id' => @$this->input->post('id'),
++            // HOTFIX (round 6): no posted id on insert
+             'role_name' => @$this->input->post('role_name'),
+             'slug' => @$this->input->post('slug'),
+ 			'added_date' => date('Y-m-d'),
+@@ -86,7 +142,7 @@ class Software extends CI_Controller {
+     		}
+     		
+     	$id = $this->input->post('id');
+-        $existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM roles WHERE id = "'.$id.'"');
++        $existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM roles WHERE id = '.(int) $id.'');
+         
+         if (!$existing_record) {
+             $this->session->set_flashdata('error', 'Record not found');
+@@ -125,7 +181,7 @@ class Software extends CI_Controller {
+ 		$sql = "SELECT * FROM roles WHERE status=1 ";
+ 			
+ 		if($this->input->post('search_keyword')!=''){
+-			$search_keyword = $this->input->post('search_keyword');
++			$search_keyword = $this->db->escape_str($this->input->post('search_keyword')); // HOTFIX (round 6)
+ 			$sql .= ' AND role_name LIKE "%'.$search_keyword.'%" ';
+ 		}
+ 		
+@@ -174,7 +230,7 @@ class Software extends CI_Controller {
+ 		$data['row'] = '';
+ 		    $data['update'] = 0;
+ 		    if($screen_id!=''){
+-			    $sadata = $this->mdl_common->custom_query_for_row('SELECT * FROM screens WHERE 1=1 AND screen_id='.$screen_id);
++			    $sadata = $this->mdl_common->custom_query_for_row('SELECT * FROM screens WHERE 1=1 AND screen_id='.(int) $screen_id);
+ 				if($sadata['num_rows']){
+ 				    $data['row'] = $sadata['row'];
+ 				    $data['update'] = 1;
+@@ -206,7 +262,7 @@ class Software extends CI_Controller {
+ 			redirect(REDIRECT_INVALID_ROLE);
+ 		}
+ 		$screen_id = $this->input->post('screen_id');
+-		$existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM screens WHERE screen_id = "'.$screen_id.'"');
++		$existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM screens WHERE screen_id = '.(int) $screen_id.'');
+ 		if (!$existing_record) {
+ 			$this->session->set_flashdata('error', 'Record not found');
+ 			redirect('software/screens');
+@@ -241,7 +297,7 @@ class Software extends CI_Controller {
+ 		$check_role = check_role($this->role);
+ 		$sql = "SELECT * FROM screens WHERE 1=1 ";
+ 		if($this->input->post('search_keyword')!=''){
+-			$search_keyword = $this->input->post('search_keyword');
++			$search_keyword = $this->db->escape_str($this->input->post('search_keyword')); // HOTFIX (round 6)
+ 			$sql .= ' AND screen_name LIKE "%'.$search_keyword.'%" ';
+ 		}
+ 		$result = $this->mdl_common->get_all($tbl='screens',$sql,$column='',$order_by=array('created_at','DESC'));
+@@ -301,7 +357,7 @@ class Software extends CI_Controller {
+ 	    //$data = $this->mdl_common->custom_query_for_row('SELECT id FROM banks WHERE id="'.$this->input->post('id').'"');
+ 	     
+         $data=array(
+-            'id' => @$this->input->post('id'),
++            // HOTFIX (round 6): no posted id on insert
+             'bank_name' => @$this->input->post('bank_name'),
+             'bank_alias_name' => @$this->input->post('bank_alias_name'),
+ 			'created_date' => date('Y-m-d')
+@@ -320,7 +376,7 @@ class Software extends CI_Controller {
+     		}
+     		
+     	$id = $this->input->post('id');
+-        $existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM banks WHERE id = "'.$id.'"');
++        $existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM banks WHERE id = '.(int) $id.'');
+         
+         if (!$existing_record) {
+             $this->session->set_flashdata('error', 'Record not found');
+@@ -358,7 +414,7 @@ class Software extends CI_Controller {
+ 		$sql = "SELECT * FROM banks WHERE 1=1 ";
+ 			
+ 		if($this->input->post('search_keyword')!=''){
+-			$search_keyword = $this->input->post('search_keyword');
++			$search_keyword = $this->db->escape_str($this->input->post('search_keyword')); // HOTFIX (round 6)
+ 			$sql .= ' AND bank_name LIKE "%'.$search_keyword.'%" ';
+ 		}
+ 		
+@@ -401,7 +457,7 @@ class Software extends CI_Controller {
+ 		}
+ 		
+ 		$broker_id = $this->uri->segment(3);
+-		$row = $this->mdl_common->custom_query_for_row('SELECT * FROM brokers WHERE broker_id="'.$broker_id.'"');
++		$row = $this->mdl_common->custom_query_for_row('SELECT * FROM brokers WHERE broker_id='.(int) $broker_id.'');
+ 		$data['row']='';
+ 		if($row['num_rows']){
+ 			$data['row'] = $row['row'];
+@@ -411,7 +467,7 @@ class Software extends CI_Controller {
+ 	}
+ 
+ 	public function save_broker() {
+-		$data = $this->mdl_common->custom_query_for_row('SELECT mobile_number FROM brokers WHERE mobile_number="'.trim($this->input->post('mobile_number')).'"');
++		$data = $this->mdl_common->custom_query_for_row('SELECT mobile_number FROM brokers WHERE mobile_number="'.$this->db->escape_str(trim($this->input->post('mobile_number'))).'"');
+ 
+ 		if($data['num_rows']){
+ 			$this->session->set_flashdata('error', 'This broker already exist');
+@@ -440,7 +496,7 @@ class Software extends CI_Controller {
+ 		}
+ 		
+ 		$broker_id = $this->input->post('broker_id');
+-		$existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM brokers WHERE broker_id = "'.$broker_id.'"');
++		$existing_record = $this->mdl_common->custom_query_for_row('SELECT * FROM brokers WHERE broker_id = '.(int) $broker_id.'');
+ 		
+ 		if (!$existing_record) {
+ 			$this->session->set_flashdata('error', 'Record not found');
+@@ -451,18 +507,17 @@ class Software extends CI_Controller {
+ 			'name' => @$this->input->post('name'),
+ 			'mobile_number' => @$this->input->post('mobile_number'),
+ 			'email' => @$this->input->post('email'),
+-			'created_by'=>$this->staff_id,
+ 			'updated_date' => date('Y-m-d')
+ 		); 
+ 
+ 		$where = array('broker_id' => $broker_id);
+         
+-        if ($this->mdl_common->update('banks', $where, $data)) {
++        if ($this->mdl_common->update('brokers', $where, $data) /* HOTFIX (round 6): was 'banks' */) {
+             $this->session->set_flashdata('success', 'Record updated successfully');
+             redirect('software/brokers');
+         } else {
+             $this->session->set_flashdata('error', 'Failed to update record');
+-            redirect('software/add_broker/' . $ibroker_idd);
++            redirect('software/add_broker/' . $broker_id);
+         }
+ 	}
+ 
+@@ -480,7 +535,7 @@ class Software extends CI_Controller {
+ 		$sql = "SELECT * FROM brokers WHERE status=1 ";
+ 
+ 		if($this->input->post('search_keyword')!=''){
+-			$search_keyword = $this->input->post('search_keyword');
++			$search_keyword = $this->db->escape_str($this->input->post('search_keyword')); // HOTFIX (round 6)
+ 			$sql .= ' AND name LIKE "%'.$search_keyword.'%" ';
+ 		}
+ 
+@@ -534,7 +589,7 @@ class Software extends CI_Controller {
+ 			redirect(REDIRECT_INVALID_ROLE); 
+ 		}
+ 		$data['update'] = 0;
+-		$building_data = $this->mdl_common->custom_query_for_row('SELECT * FROM lift_building WHERE building_id = "' . $building_id . '"');
++		$building_data = $this->mdl_common->custom_query_for_row('SELECT * FROM lift_building WHERE building_id = ' . (int) $building_id . '');
+             $data['lift_building'] = ($building_data['num_rows'] > 0) ? $building_data['row'] : null;
+     
+             $data['row'] = '';
+@@ -579,7 +634,7 @@ class Software extends CI_Controller {
+ 		}
+     		
+         $building_id = $this->input->post('building_id');
+-        $existing_record = $this->mdl_common->custom_query_for_row('SELECT building_id FROM lift_building WHERE building_id = "'.$building_id.'"');
++        $existing_record = $this->mdl_common->custom_query_for_row('SELECT building_id FROM lift_building WHERE building_id = '.(int) $building_id.'');
+         if (!$existing_record) {
+             $this->session->set_flashdata('error', 'Record not found');
+             redirect('software/building');
+@@ -679,7 +734,7 @@ class Software extends CI_Controller {
+ 			redirect(REDIRECT_INVALID_ROLE); 
+ 		}
+ 		$data['update'] = 0;
+-		$type_data = $this->mdl_common->custom_query_for_row('SELECT * FROM tour_type WHERE type_id = "' . $type_id . '"');
++		$type_data = $this->mdl_common->custom_query_for_row('SELECT * FROM tour_type WHERE type_id = ' . (int) $type_id . '');
+             $data['tour_type'] = ($type_data['num_rows'] > 0) ? $type_data['row'] : null;
+     
+             $data['row'] = '';
+@@ -724,7 +779,7 @@ class Software extends CI_Controller {
+ 		}
+     		
+         $type_id = $this->input->post('type_id');
+-        $existing_record = $this->mdl_common->custom_query_for_row('SELECT type_id FROM tour_type WHERE type_id = "'.$type_id.'"');
++        $existing_record = $this->mdl_common->custom_query_for_row('SELECT type_id FROM tour_type WHERE type_id = '.(int) $type_id.'');
+         if (!$existing_record) {
+             $this->session->set_flashdata('error', 'Record not found');
+             redirect('software/tour_type');
+@@ -951,7 +1006,7 @@ class Software extends CI_Controller {
+     	}
+     	
+ 		$vc_id  = $this->uri->segment(3);
+-        $row = $this->mdl_common->custom_query_for_row('SELECT * FROM vehicle_category WHERE status=1 AND vc_id ="' . $vc_id  . '"');
++        $row = $this->mdl_common->custom_query_for_row('SELECT * FROM vehicle_category WHERE status=1 AND vc_id = ' . (int) $vc_id . '');
+         $data['row'] = '';
+         if ($row['num_rows']) {
+             $data['row'] = $row['row'];
+@@ -1168,7 +1223,7 @@ class Software extends CI_Controller {
+ 		$task_type_id = $this->uri->segment(3);
+ 
+ 		$data['update'] = 0;
+-		$type_data = $this->mdl_common->custom_query_for_row('SELECT * FROM task_type WHERE task_type_id = "' . $task_type_id . '"');
++		$type_data = $this->mdl_common->custom_query_for_row('SELECT * FROM task_type WHERE task_type_id = ' . (int) $task_type_id . '');
+ 		$data['task_type'] = ($type_data['num_rows'] > 0) ? $type_data['row'] : null;
+ 
+ 		if ($type_data['num_rows'] > 0) {
+@@ -1205,7 +1260,7 @@ class Software extends CI_Controller {
+ 		}
+     		
+         $task_type_id = $this->input->post('task_type_id');
+-        $existing_record = $this->mdl_common->custom_query_for_row('SELECT task_type_id FROM task_type WHERE task_type_id = "'.$task_type_id.'"');
++        $existing_record = $this->mdl_common->custom_query_for_row('SELECT task_type_id FROM task_type WHERE task_type_id = '.(int) $task_type_id.'');
+         if (!$existing_record) {
+             $this->session->set_flashdata('error', 'Record not found');
+             redirect('software/task_type');
+@@ -1504,6 +1559,7 @@ class Software extends CI_Controller {
+ 
+ 				$target_status = $row->status==1 ? 0 : 1;
+ 				$toggle_link = '<a class="on-default btn" onclick="return confirm(\'Are you sure you want to change the status of this credential?\');" href="'.base_url('software/change_status/software_credentials/credentials/credential_id/'.$target_status.'/'.$row->credential_id).'"><i class="fa fa-'.($row->status==1 ? 'ban text-red' : 'check text-success').'"></i></a>';
++				if(!$this->mdl_common->accessauth('update_credential')){ $toggle_link = ''; } // HOTFIX (round 6): the link needs update_credential
+ 
+ 				$arr[] = array(
+ 					$i,
+@@ -1593,7 +1649,7 @@ class Software extends CI_Controller {
+ 		}
+ 
+ 		$credential_id = $this->input->post('credential_id');
+-		$existing_record = $this->mdl_common->custom_query_for_row('SELECT credential_id FROM software_credentials WHERE credential_id = "'.$credential_id.'"');
++		$existing_record = $this->mdl_common->custom_query_for_row('SELECT credential_id FROM software_credentials WHERE credential_id = '.(int) $credential_id.'');
+ 		if (!$existing_record['num_rows']) {
+ 			$this->session->set_flashdata('error', 'Record not found');
+ 			redirect('software/credentials');
+@@ -1641,11 +1697,11 @@ class Software extends CI_Controller {
+ 	/*Other*/
+ 
+ 	public function change_status(){
+-		echo '<br>table-'.$table = $this->uri->segment(3); 
+-		echo '<br>url-'.$url = $this->uri->segment(4);
+-		echo '<br>id_slug-'.$id_slug = $this->uri->segment(5); 
+-		echo '<br>status-'.$data['status'] = $this->uri->segment(6);
+-		echo '<br>where-'.$where[$id_slug] = $this->uri->segment(7);
++		$table = $this->uri->segment(3); // HOTFIX (round 6): allowed only as checked in hotfix_round6_guard()
++		$url = $this->uri->segment(4);
++		$id_slug = $this->uri->segment(5);
++		$data['status'] = (int) $this->uri->segment(6);
++		$where[$id_slug] = (int) $this->uri->segment(7);
+ 		//die;
+ 		$response = $this->mdl_common->change_status($table,$data,$where);
+ 		//echo $this->db->last_query(); die;
