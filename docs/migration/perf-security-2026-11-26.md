@@ -32,7 +32,10 @@ Every fix below has a failing test first (TDD). Server settings were changed but
 | S20 bulk tick | fixed | Status page tick stops after 20 s (`WEB_TICK_SECONDS`); background keeps 90 s. |
 | S21 temp uploads | fixed | `config/livewire.php`: max 10 MB, 20/min. |
 | S11, S12 | kept (your decision) | CI3 behaviour. |
-| S18, S19, S9, S22 | left, for you to decide | 24 h presigned links; .zip in bulk (CI3 parity); separate hostname for Laravel; grouped-slug data model. |
+| S18 | fixed (2026-11-27, owner's choice) | Notice, task and attachment links last 2 hours (`LINK_MINUTES = 120`); bulk keeps 24 h (paused batches, CI3 reads its stored link). |
+| S19 | fixed (2026-11-27, owner's choice) | `.zip` removed from bulk WhatsApp (`BulkMessages::TYPES`): its contents cannot be checked. |
+| S9 | kept (owner's decision, 2026-11-27) | One web address for CI3 and Laravel while CI3 is in use; revisit when CI3 is retired. |
+| S22 | known | Grouped-slug data model (CI3). |
 | S23 league/csv | pending | `composer update league/csv`, coordinated with the other session. |
 | P5–P8, P10–P12 | next | Re-measure after the restarts (OPcache + 1 GB pool change these numbers), then fix the remaining slow pages. |
 

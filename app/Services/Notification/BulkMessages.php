@@ -38,8 +38,8 @@ final class BulkMessages
     /** CI3's ULTRAMSG_QUEUE_PAUSE_THRESHOLD. */
     public const PAUSE_ABOVE = 20;
 
-    /** CI3's allowed document types (savebulkmessage). */
-    public const TYPES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'gif', 'zip', 'txt'];
+    /** CI3's allowed document types (savebulkmessage) minus .zip, whose contents cannot be checked (security review S19). */
+    public const TYPES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'gif', 'txt'];
 
     public function __construct(private readonly LegacyUploads $uploads, private readonly WhatsAppClient $whatsapp) {}
 
@@ -49,7 +49,7 @@ final class BulkMessages
      */
     public function queue(array $list, UploadedFile $document, string $description): ?int
     {
-        $stored = $this->uploads->store($document, self::FOLDER, extra: ['ppt', 'pptx', 'gif', 'zip', 'txt']);
+        $stored = $this->uploads->store($document, self::FOLDER, extra: ['ppt', 'pptx', 'gif', 'txt']);
         $url = $this->documentUrl($stored);
         if ($url === null) {
             $this->uploads->delete(self::FOLDER, $stored);

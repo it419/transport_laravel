@@ -48,7 +48,7 @@ class BulkMessageForm extends Component
         return [
             'csv' => ['required', 'file', 'max:2048', 'extensions:csv,txt'],
             // CI3's list, each checked by its content (the whole file) and refused when macro-enabled
-            'document' => ['required', 'file', 'max:'.LegacyUploads::MAX_KB, 'extensions:'.$types, new AllowedDocument(extra: ['ppt', 'pptx', 'gif', 'zip', 'txt'])],
+            'document' => ['required', 'file', 'max:'.LegacyUploads::MAX_KB, 'extensions:'.$types, new AllowedDocument(extra: ['ppt', 'pptx', 'gif', 'txt'])],
             // whatsapp_bulk_message_logs is utf8mb4: emoji are kept, as CI3 keeps them
             'description' => ['nullable', 'string', 'max:1000'],
         ];

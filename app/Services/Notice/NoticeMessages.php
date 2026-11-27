@@ -19,7 +19,8 @@ final class NoticeMessages
     private const LOG = 'lv_notice_messages';
 
     /** How long the gateway may take to fetch the document. */
-    private const LINK_MINUTES = 1440;
+    /** The link is made at send time and fetched within minutes (security review S18: was a day). */
+    private const LINK_MINUTES = 120;
 
     public function __construct(private readonly WhatsAppClient $whatsapp, private readonly LegacyUploads $uploads) {}
 

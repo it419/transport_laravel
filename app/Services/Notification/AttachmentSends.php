@@ -19,6 +19,9 @@ final class AttachmentSends
 {
     public const FOLDER = 'whatsapp_attachments';
 
+    /** The link is sent at once and fetched within minutes; it is also logged, so it is short-lived (security review S18). */
+    public const LINK_MINUTES = 120;
+
     public const MAX_NUMBERS = 200;
 
     public function __construct(private readonly LegacyUploads $uploads, private readonly WhatsAppClient $whatsapp) {}
@@ -30,7 +33,7 @@ final class AttachmentSends
     public function send(string $type, UploadedFile $media, array $numbers, string $caption): ?array
     {
         $stored = $this->uploads->store($media, self::FOLDER, extra: ['gif', 'webp', 'bmp', 'mp4', '3gp', 'mov']);
-        $url = $this->uploads->temporaryUrl(self::FOLDER, $stored, 60 * 24);
+        $url = $this->uploads->temporaryUrl(self::FOLDER, $stored, self::LINK_MINUTES);
         if ($url === null) {
             $this->uploads->delete(self::FOLDER, $stored);
 

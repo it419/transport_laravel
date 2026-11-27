@@ -37,7 +37,8 @@ final class TaskMessages
     public const GAP_SECONDS = 2;
 
     /** How long the file link sent with a message stays valid. */
-    public const LINK_MINUTES = 60 * 24;
+    /** WhatsApp fetches the file within minutes of the send that makes the link (security review S18: was a day). */
+    public const LINK_MINUTES = 120;
 
     /** A message still "sending" after this long was cut off (the sender stopped): shown as failed. */
     public const STUCK_MINUTES = 10;

@@ -135,13 +135,31 @@ it('counts each number as it goes, so a tick cut off half-way leaves counts that
         ->and((int) $log->sent_count)->toBe(2)->and((int) $log->failed_count)->toBe(1);
 });
 
+it('refuses a .zip: what is inside cannot be checked before it goes to thousands of numbers (security review S19)', function () {
+    notificationSignIn(admin: true);
+
+    Livewire::test(BulkMessageForm::class)->set('csv', ($this->numbers)(1))
+        ->set('document', Uploads::file('a.zip', Uploads::ooxmlBytes('', ['readme.txt' => 'hello'])))->call('save')->assertHasErrors(['document']);
+
+    expect(DB::table('whatsapp_bulk_message_logs')->count())->toBe(0)
+        ->and(BulkMessages::TYPES)->not->toContain('zip');
+});
+
+it('keeps the bulk document link for 24 hours: a paused batch still sends, and CI3 reads the stored link (S18)', function () {
+    $this->disk->buildTemporaryUrlsUsing(fn ($path, $expires) => 'https://files.test/'.$path.'?expires='.$expires->timestamp);
+    $this->disk->put(BulkMessages::FOLDER.'/f1.pdf', '%PDF-1.4');
+
+    app(BulkMessages::class)->tick(bulkBatch(1));
+
+    expect($this->fake->sent[0]['url'])->toEndWith('?expires='.now()->addDay()->timestamp);
+});
+
 it('accepts real files of every type CI3 allowed, and refuses a macro-enabled one renamed', function () {
     notificationSignIn(admin: true);
     $files = [
         Uploads::oldOffice('a.doc', 4), Uploads::oldOffice('a.xls', 4), Uploads::oldOffice('a.ppt', 4), Uploads::xlsx('a.xlsx'),
         Uploads::file('a.pptx', Uploads::ooxmlBytes('<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>', ['ppt/presentation.xml' => '<p/>'])),
         Uploads::file('a.gif', base64_decode('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==')),
-        Uploads::file('a.zip', Uploads::ooxmlBytes('', ['readme.txt' => 'hello'])),
         Uploads::file('a.txt', "Fees are due by Friday.\n"),
     ];
     foreach ($files as $file) {

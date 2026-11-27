@@ -123,5 +123,5 @@ check. Full list, numbers and status: `docs/migration/perf-security-2026-11-26.m
 | S23 | league/csv advisory GHSA-m9j4-54gj-jvf8 | 9.29.1 |
 
 Kept as CI3 (owner's decision): approvers approving their own advance (S11), managers deciding their own task (S12).
-Open, for the owner: 24-hour presigned links stored in `whatsapp_*_logs` (S18), `.zip` in bulk messages (S19, CI3
-parity), CI3 on the same origin as Laravel (S9: a separate hostname would stop a CI3 XSS from driving Laravel).
+Decided 2026-11-27: S18 notice, task and attachment links last 2 hours (bulk keeps 24 h); S19 `.zip` removed from bulk
+messages; S9 one address kept while CI3 is in use (a CI3 XSS can still drive the Laravel session; revisit when CI3 retires).

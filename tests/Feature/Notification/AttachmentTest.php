@@ -71,6 +71,17 @@ it('shows how many numbers will get it, and the lines that are not numbers, befo
     expect($this->fake->sent)->toBe([]);
 });
 
+it('gives WhatsApp a link to the attachment that works for 2 hours, and logs that link (security review S18)', function () {
+    notificationSignIn(admin: true);
+    $this->disk->buildTemporaryUrlsUsing(fn ($path, $expires) => 'https://files.test/'.$path.'?expires='.$expires->timestamp);
+
+    Livewire::test(AttachmentForm::class)->set('type', 'image')->set('media', Uploads::file('bus.jpg', Uploads::jpegBytes()))
+        ->set('csv', ($this->csv)("9876543210\n"))->set('caption', 'Map')->call('preview')->call('send')->assertHasNoErrors();
+
+    expect($this->fake->sent[0]['url'])->toEndWith('?expires='.now()->addHours(2)->timestamp)
+        ->and(DB::table('whatsapp_attachment_logs')->value('file_url'))->toBe($this->fake->sent[0]['url']);
+});
+
 it('sends the image to every number, keeps the file in CI3\'s folder and logs the counts', function () {
     notificationSignIn(admin: true);
     $this->fake->failFor = ['919811122233@c.us'];
