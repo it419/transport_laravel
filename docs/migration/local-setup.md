@@ -89,8 +89,11 @@ sent and the advance page offers "Send again".
 
 ## Scheduler (background jobs)
 
-Laravel runs its timed jobs from `routes/console.php` when `php artisan schedule:run` is called every minute. Two jobs
+Laravel runs its timed jobs from `routes/console.php` when `php artisan schedule:run` is called every minute. Three jobs
 use it:
+
+- `dashboard:warm` (every 4 minutes) rebuilds the admins' dashboard figures before their 5-minute cache runs out, so
+  no admin waits for them (~2.6 s to build on the real data).
 
 - `notification:send-bulk` keeps bulk WhatsApp batches sending when nobody keeps their status page open. Without the
   scheduler, a batch still sends while its status page is open (as in CI3).
@@ -128,7 +131,9 @@ Measured on this machine (November 2026), admin home page:
 | HTML | 485 KB | ~200 KB (navigation as one JSON block, group pages drawn when opened) |
 | CSS | 724 KB | 104 KB (Filament styles only where a page needs them) |
 
-Two settings outside the repo slow this machine down (the CI3 app too). Change them in XAMPP and restart:
+Settings outside the repo (set on this machine on 2026-11-26/27, backups next to each file ending `.bak-2026-11-2x`;
+production needs them too: `production-checklist.md`). OPcache is on in `C:\xampp\php\php.ini` (a request went from
+490 ms to 78 ms). The two below were the XAMPP defaults:
 
 1. **MariaDB buffer pool** is the XAMPP default of 16 MB, so large tables are read from disk again on every query.
    In `C:\xampp\mysql\bin\my.ini`, under `[mysqld]`, set for example `innodb_buffer_pool_size=1G` (about a quarter of

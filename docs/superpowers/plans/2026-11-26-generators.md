@@ -78,3 +78,9 @@ it on the server), the commented-out listings, `approved_by_audit` (never set).
    `lv_generator_bill_approvals` + tests.
 3. Pages, controllers, routes + tests; menu, parity `GeneratorsComparison`, `migration:check`, browser tests, security
    log, CLAUDE.md, modules.md, parity checklist; build; Fable review; full suite; graphify.
+
+## Later change (2026-11-27, user)
+
+- The bills print page (`generators.bills.report`) shows the current month when no month or year is chosen (every
+  active bill came to 5.5 MB of HTML); a chosen month or year is kept, and "print every bill" (`?all=1`) prints them
+  all, as CI3's PDF did.

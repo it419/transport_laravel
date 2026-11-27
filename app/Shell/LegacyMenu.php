@@ -20,6 +20,13 @@ final class LegacyMenu
      * check no permission in CI3; Laravel lets admins in only).
      */
     private const ADMIN_EXTRAS = [
+        // CI3's hand-written battery links (their slugs were never in the menu table); "Last three year battery" led
+        // nowhere in CI3 and now opens the old batteries page (BT4)
+        4 => [
+            ['label' => 'Battery Change Performa', 'path' => 'battery/battery_change_performa'],
+            ['label' => 'Battery Verification', 'path' => 'battery/battery_verification'],
+            ['label' => 'Last Three Year Battery', 'path' => 'battery/last_three_year_battery'],
+        ],
         18 => [
             ['label' => 'Send Whatsapp Message', 'path' => 'notification/add_whatsappmessage'],
             ['label' => 'Send Whatsapp Attachment', 'path' => 'notification/add_whatsappattachment'],

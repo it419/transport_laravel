@@ -48,6 +48,12 @@ class BillExports
     public function report(Request $request, GeneratorQuery $query)
     {
         [$academies, $f] = self::scope($request, $query);
+        // user, 2026-11-27: with no month or year chosen the page prints the current month (every active bill was
+        // 5.5 MB of HTML); ?all=1 prints every bill, as CI3's PDF did
+        $defaulted = $f['year'] === null && $f['month'] === null && ! $request->boolean('all');
+        if ($defaulted) {
+            [$f['year'], $f['month']] = [now()->year, now()->month];
+        }
         $months = collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => now()->setDate(2026, $m, 1)->format('F')])->all();
         $scope = array_filter([
             $f['academy'] !== null ? $query->academyChoices($academies)[$f['academy']] : 'All your academies',
@@ -59,6 +65,7 @@ class BillExports
             'headers' => GeneratorQuery::REPORT_HEADERS,
             'rows' => $query->reportRows($academies, $f['year'], $f['month'], $f['academy'], $f['approval']),
             'scope' => implode(' · ', $scope),
+            'allUrl' => $defaulted ? route('generators.bills.report', array_filter(['academy' => $f['academy'], 'approval' => $f['approval']]) + ['all' => 1]) : null,
         ]);
     }
 }

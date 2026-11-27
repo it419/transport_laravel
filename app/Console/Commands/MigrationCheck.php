@@ -281,6 +281,23 @@ class MigrationCheck extends Command
                 $paths[] = "/seats/{$path}/{$id}/edit";
             }
         }
+        array_push($paths, '/batteries', '/batteries/create', '/batteries?doubles=1', '/batteries/print', '/batteries/changes', '/batteries/verification',
+            '/batteries/verification?verdict=different', '/batteries/old', '/batteries/old?band=3y', '/batteries/old?band=undated',
+            '/batteries/makes', '/batteries/makes/create', '/batteries/models', '/batteries/models/create');
+        if ($id = DB::table('battery')->where('status', 1)->max('battery_id')) {
+            array_push($paths, "/batteries/{$id}", "/batteries/{$id}/change");
+        }
+        if ($id = DB::table('battery')->where('status', 1)->where(fn ($q) => $q->whereNull('battery_approval_status')->orWhere('battery_approval_status', '!=', 1))->max('battery_id')) {
+            $paths[] = "/batteries/{$id}/edit";
+        }
+        if ($id = DB::table('battery_change_log')->max('id')) {
+            $paths[] = "/batteries/changes/{$id}/voucher";
+        }
+        foreach (['battery_make' => ['battery_make_id', 'makes'], 'battery_model' => ['battery_model_id', 'models']] as $table => [$key, $path]) {
+            if ($id = DB::table($table)->max($key)) {
+                $paths[] = "/batteries/{$path}/{$id}/edit";
+            }
+        }
         array_push($paths, '/agencies', '/agencies/create', '/agencies?approval=0');
         if ($id = DB::table('agency')->max('agency_id')) {
             array_push($paths, "/agencies/{$id}", "/agencies/{$id}/edit");

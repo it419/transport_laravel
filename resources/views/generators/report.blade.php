@@ -13,7 +13,11 @@
 <body class="bg-surface text-ink antialiased">
     <main class="mx-auto max-w-none p-4 sm:p-6">
         <div class="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-muted">
-            <span>Use the browser's print dialog and choose "Save as PDF" to keep a copy.</span>
+            <span>Use the browser's print dialog and choose "Save as PDF" to keep a copy.
+                @if ($allUrl)
+                    This month's bills are shown; choose a month or year on the bills list for another period, or <a href="{{ $allUrl }}" class="font-medium text-primary-700 underline dark:text-primary-300">print every bill</a>.
+                @endif
+            </span>
             <button type="button" data-page-action="print" class="rounded-md bg-primary-700 px-3 py-1.5 font-medium text-white hover:bg-primary-800">Print or save as PDF</button>
         </div>
 

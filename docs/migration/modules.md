@@ -324,6 +324,8 @@ Parity checklist for the side-by-side review:
 - **Tables:** `battery`, `battery_change_log`, `battery_make`, `battery_model`, `battery_verification`, `vehicle`, `category`, `academy`, `staff_academy`
 - **Integrations:** PDF
 - **Size:** 82 KB / 2157 LOC
+- **Notes / legacy bugs:** batteries are also written by `Trustvehicle` (the vehicle form logs and overwrites the active battery) and `Admin` (an academy change logs the battery and sets the vehicle's batteries to status 0); verification rows come from the mobile app (`Route_api`). CI3's add never checked for an active battery (80 vehicles have two or more); its keyword `OR` escaped the academy filter; admins never saw Approve / Edit (the view button replaced them); "Last three year battery" led nowhere.
+- **Status:** ported to Laravel (`/batteries`, 2026-11-27); the sidebar opens Laravel. User: one active battery per vehicle (adding for a vehicle that has one is refused with a link to change it; vehicles with two or more flagged and filterable); the change voucher is a print page for one change (old battery, the one fitted in its place, reason, earlier changes); verification shows Match / Different / No active battery against the registered battery; an Old batteries page (1.5 years, three years, no date; CSV) in place of the dead link. Also: the battery's page with its history, the changes list, edit only while not approved, approve after a confirm dialog, the CSV and the print list limited to the user's academies. Not ported: `delete_row` (no list shows a delete button), the `_backup` methods, `getBatteryDetails`. Parity: `php artisan migration:compare battery`; review: `docs/migration/parity/battery.md`.
 
 ### 26. Conductor Management
 - **Controllers:** `Conductor`

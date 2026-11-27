@@ -87,7 +87,7 @@ it('lists bills of the user\'s academies with filters, and offers CSV and report
 
     $csv = $this->get(route('generators.bills.export'))->assertOk()->streamedContent();
     expect($csv)->toContain('INV-77')->not->toContain('INV-88');
-    $this->get(route('generators.bills.report'))->assertOk()->assertSee('Generator bills')->assertSee('INV-77');
+    $this->get(route('generators.bills.report', ['all' => 1]))->assertOk()->assertSee('Generator bills')->assertSee('INV-77');
 
     genSignIn('accounts', ['generator_bills']);
     $this->get(route('generators.bills.export'))->assertForbidden();
@@ -141,4 +141,18 @@ it('keeps another academy\'s bill and its documents out of reach', function () {
     $this->get(route('generators.bills.show', $this->otherBill))->assertNotFound();
     $this->get(route('generators.bills.document', [$this->otherBill, 'bill_copy']))->assertNotFound();
     $this->get(route('generators.bills.edit', $this->otherBill))->assertNotFound();
+});
+
+it('prints the current month\'s bills unless a month or year is chosen, with a way to print every bill (user, 2026-11-27)', function () {
+    genSignIn('inspactor', ['generator_bills', 'csv_download'], [$this->baru]);
+
+    \Illuminate\Support\Carbon::setTestNow('2026-10-20 10:00:00');
+    $this->get(route('generators.bills.report'))->assertOk()->assertSee('INV-77')->assertSee('October 2026');
+
+    \Illuminate\Support\Carbon::setTestNow('2026-11-27 10:00:00');
+    $this->get(route('generators.bills.report'))->assertOk()->assertDontSee('INV-77')->assertSee('November 2026')
+        ->assertSee(route('generators.bills.report', ['all' => 1]));
+    $this->get(route('generators.bills.report', ['year' => 2026]))->assertOk()->assertSee('INV-77');
+    $this->get(route('generators.bills.report', ['month' => 10, 'year' => 2026]))->assertOk()->assertSee('INV-77');
+    $this->get(route('generators.bills.report', ['all' => 1]))->assertOk()->assertSee('INV-77')->assertDontSee(route('generators.bills.report', ['all' => 1]));
 });

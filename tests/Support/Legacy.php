@@ -820,4 +820,48 @@ final class Legacy
         return (int) DB::table($table)->insertGetId(array_merge(['zone_id' => $zoneId, 'academy_id' => $academyId] + $fields
             + ['added_date' => '2026-01-01 10:00:00', 'status' => 1, 'approve' => 1], $attrs), $key);
     }
+
+    /** A battery make as CI3's savebatterymake writes it. */
+    public static function batteryMake(string $name, int $status = 1): int
+    {
+        return (int) DB::table('battery_make')->insertGetId(['battery_make' => $name, 'created_by' => 1, 'status' => $status, 'is_delete' => 0,
+            'added_date' => '2026-01-01 10:00:00'], 'battery_make_id');
+    }
+
+    /** A battery model as CI3's savebatterymodel writes it. */
+    public static function batteryModel(string $name, int $status = 1): int
+    {
+        return (int) DB::table('battery_model')->insertGetId(['battery_model' => $name, 'created_by' => 1, 'status' => $status,
+            'added_date' => '2026-01-01 10:00:00'], 'battery_model_id');
+    }
+
+    /** A battery as CI3's savebattery writes it (approval left NULL, as most of CI3's own add rows have it pending). */
+    public static function battery(int $vehicleId, int $modelId, int $makeId, array $attrs = []): int
+    {
+        return (int) DB::table('battery')->insertGetId(array_merge(['vehicle_id' => $vehicleId, 'battery_model_id' => $modelId, 'battery_make_id' => $makeId,
+            'battery_sr_no' => '', 'odo_meter' => '1000', 'battery_serial_number' => 'SER-'.$vehicleId, 'purchase_date' => '2025-01-01',
+            'battery_document' => '1700000000.pdf', 'battery_approval_status' => null, 'created_by' => 1, 'status' => 1,
+            'added_date' => '2026-01-01 10:00:00'], $attrs), 'battery_id');
+    }
+
+    /** A battery_change_log row as CI3's changebattery writes it (the old battery's values). */
+    public static function batteryLog(int $batteryId, array $attrs = []): int
+    {
+        $b = DB::table('battery')->where('battery_id', $batteryId)->first();
+
+        return (int) DB::table('battery_change_log')->insertGetId(array_merge([
+            'battery_id' => $batteryId, 'vehicle_id' => $b->vehicle_id, 'battery_model_id' => $b->battery_model_id, 'battery_make_id' => $b->battery_make_id,
+            'odo_meter' => $b->odo_meter, 'battery_serial_number' => $b->battery_serial_number, 'purchase_date' => $b->purchase_date,
+            'battery_document' => $b->battery_document, 'remarks' => '', 'old_created_by' => $b->created_by, 'old_status' => $b->status,
+            'old_added_date' => $b->added_date, 'created_by' => 1, 'created_at' => '2026-02-01 10:00:00', 'updated_at' => '2026-02-01 10:00:00',
+        ], $attrs), 'id');
+    }
+
+    /** A battery verification row as the mobile app writes it (Route_api). */
+    public static function batteryVerification(int $vehicleId, string $serial, array $attrs = []): int
+    {
+        return (int) DB::table('battery_verification')->insertGetId(array_merge(['vehicle_id' => $vehicleId, 'battery_serial_number' => $serial,
+            'battery_serial_number_img' => $serial, 'battery_img' => '1750000000_battery_img.jpg', 'remarks' => 'Same', 'check_status' => null,
+            'created_by' => 1, 'added_date' => '2026-03-01 10:00:00', 'status' => 1], $attrs), 'bv_id');
+    }
 }

@@ -272,6 +272,30 @@ Route::middleware(['auth', RecordModuleVisit::class])->group(function () {
         }
     });
 
+    // Battery Management (ported from CI3 Battery, docs/superpowers/plans/2026-11-27-battery.md)
+    Route::prefix('batteries')->name('battery.')->group(function () {
+        foreach (['make' => 'makes', 'model' => 'models'] as $kind => $path) {
+            Route::livewire("/{$path}", App\Livewire\Battery\CatalogList::class)->defaults('kind', $kind)->name("{$path}.index");
+            Route::livewire("/{$path}/create", App\Livewire\Battery\CatalogForm::class)->defaults('kind', $kind)->name("{$path}.create");
+            Route::livewire("/{$path}/{id}/edit", App\Livewire\Battery\CatalogForm::class)->defaults('kind', $kind)->whereNumber('id')->name("{$path}.edit");
+        }
+        Route::livewire('/', App\Livewire\Battery\BatteryList::class)->name('index');
+        Route::livewire('/create', App\Livewire\Battery\BatteryForm::class)->name('create');
+        Route::get('/export.csv', [App\Http\Controllers\Battery\BatteryExports::class, 'csv'])->name('export');
+        Route::get('/print', [App\Http\Controllers\Battery\BatteryExports::class, 'printList'])->name('print');
+        Route::livewire('/changes', App\Livewire\Battery\ChangeList::class)->name('changes');
+        Route::get('/changes/{log}/voucher', [App\Http\Controllers\Battery\BatteryExports::class, 'voucher'])->whereNumber('log')->name('voucher');
+        Route::get('/changes/{log}/document', [App\Http\Controllers\Battery\ShowFile::class, 'logDocument'])->whereNumber('log')->name('log-document');
+        Route::livewire('/verification', App\Livewire\Battery\VerificationList::class)->name('verification');
+        Route::get('/verification/{verification}/photo', [App\Http\Controllers\Battery\ShowFile::class, 'photo'])->whereNumber('verification')->name('verification.photo');
+        Route::livewire('/old', App\Livewire\Battery\OldBatteries::class)->name('old');
+        Route::get('/old/export.csv', [App\Http\Controllers\Battery\BatteryExports::class, 'oldCsv'])->name('old.export');
+        Route::livewire('/{battery}/edit', App\Livewire\Battery\BatteryForm::class)->whereNumber('battery')->name('edit');
+        Route::livewire('/{battery}/change', App\Livewire\Battery\ChangeBattery::class)->whereNumber('battery')->name('change');
+        Route::get('/{battery}/document', [App\Http\Controllers\Battery\ShowFile::class, 'document'])->whereNumber('battery')->name('document');
+        Route::livewire('/{battery}', App\Livewire\Battery\BatteryShow::class)->whereNumber('battery')->name('show');
+    });
+
     // Generator Management (ported from CI3 GeneratorController, docs/superpowers/plans/2026-11-26-generators.md)
     Route::prefix('generators')->name('generators.')->group(function () {
         Route::prefix('bills')->name('bills.')->group(function () {
