@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Notification;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Notification\NotificationQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -24,6 +25,8 @@ use Livewire\WithFileUploads;
 #[Layout('layouts.app')]
 class NotificationForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     #[Locked]
@@ -39,16 +42,20 @@ class NotificationForm extends Component
     /** @var TemporaryUploadedFile|null */
     public $document = null;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->notificationId === null ? 'add_notification' : 'edit_notification');
+    }
+
     public function mount(NotificationQuery $query, ?int $notification = null): void
     {
+        $this->notificationId = $notification;
+        $this->authorizeAccess();
         if ($notification === null) {
-            Gate::authorize('menu', 'add_notification');
-
             return;
         }
-        Gate::authorize('menu', 'edit_notification');
         $row = $query->find($notification) ?? abort(404);
-        $this->notificationId = $notification;
         $this->roleId = (int) $row->role_id;
         $this->description = (string) $row->description;
         $this->currentDocument = trim((string) $row->notification_document) !== '' ? (string) $row->notification_document : null;

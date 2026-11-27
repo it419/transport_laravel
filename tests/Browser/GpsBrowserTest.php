@@ -45,7 +45,9 @@ it('gives a staff member GPS access to one vehicle', function () {
     $amrit = Legacy::staff(['first_name' => 'Amrit', 'last_name' => 'Kaur']);
 
     visit('/gps/access/create')
-        ->select('#staffId', (string) $amrit)
+        ->type('#staffSearch', 'amrit')
+        ->click('[role="option"]:has-text("Amrit Kaur")')
+        ->assertAttribute('#staffSearch', 'placeholder', 'Amrit Kaur')
         ->click('input[type=checkbox][value="'.$this->van.'"]')
         ->wait(0.5)
         ->click('Save GPS access')

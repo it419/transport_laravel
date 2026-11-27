@@ -2,6 +2,7 @@
 
 namespace App\Services\Maps;
 
+use App\Support\Redact;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -62,7 +63,7 @@ final class StopDistances
                 'destinations' => implode('|', array_map(fn (array $s) => round((float) $s[0], 6).','.round((float) $s[1], 6), $batch)),
             ])->json();
         } catch (Throwable $e) {
-            Log::warning('Stop distances: Google Distance Matrix failed', ['exception' => $e->getMessage()]);
+            Log::warning('Stop distances: Google Distance Matrix failed', ['exception' => Redact::message($e, [$apiKey])]);
 
             return [];
         }

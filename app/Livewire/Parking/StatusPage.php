@@ -3,6 +3,7 @@
 namespace App\Livewire\Parking;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Parking\ParkingStatusQuery;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,8 @@ use Livewire\WithPagination;
 #[Title('Vehicle parking status')]
 class StatusPage extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithPagination;
 
     public const PER_PAGE = 25;
@@ -34,9 +37,15 @@ class StatusPage extends Component
     #[Url(as: 'q')]
     public string $search = '';
 
-    public function mount(): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         self::authorizeStatus();
+    }
+
+    public function mount(): void
+    {
+        $this->authorizeAccess();
     }
 
     /** CI3 checks "vehicle_parking" for this page; its menu item carries "status_list". Either opens it (VP1). */

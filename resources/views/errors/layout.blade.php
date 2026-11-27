@@ -32,7 +32,9 @@
 
     <main class="flex flex-1 items-center justify-center px-5 py-16">
         <div class="w-full max-w-md text-center">
-            <p class="text-sm font-semibold tabular-nums text-gold-600 dark:text-gold-300">Error @yield('code')</p>
+            @hasSection('code')
+                <p class="text-sm font-semibold tabular-nums text-gold-600 dark:text-gold-300">Error @yield('code')</p>
+            @endif
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">@yield('title')</h1>
             <p class="mt-3 text-sm leading-relaxed text-ink-muted">@yield('message')</p>
             <div class="mt-8 flex flex-wrap items-center justify-center gap-2">

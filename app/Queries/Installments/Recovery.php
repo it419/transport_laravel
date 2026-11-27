@@ -17,14 +17,62 @@ final class Recovery
     /** @return array{amount: float, recovered: float, balance: float, percent: float, pending: float, tracked: bool, events: list<array{label: string, amount: float}>} */
     public function of(object $installment): array
     {
+        return $this->ofMany([$installment])[$installment->id];
+    }
+
+    /**
+     * of() for a whole page of advances: one query per kind of recovery, whatever their number (performance P10: the list
+     * called of() per row).
+     *
+     * @param  iterable<object>  $installments
+     * @return array<int|string, array> installment id => of()'s answer
+     */
+    public function ofMany(iterable $installments): array
+    {
+        $installments = collect($installments);
+        if ($installments->isEmpty()) {
+            return [];
+        }
+        $ids = fn (callable $which) => $installments->filter($which)->map(fn ($i) => (int) $i->id)->values()->all();
+        $vendorLogs = self::grouped($ids(fn ($i) => $i->advance_to === 'vendor'), fn ($ids) => DB::table('installments_log as l')
+            ->leftJoin('submit_diesel_bill as b', 'b.diesel_bill_submission_id', '=', 'l.bill_id')
+            ->whereIn('l.installment_id', $ids)->where('l.status', 1)->orderBy('l.id')
+            ->get(['l.installment_id', 'l.installment_amount', 'l.paid', 'b.diesel_bill_submission_id as bill_exists', 'b.year', 'b.month', 'b.approved', 'b.approve_upapproved', 'b.status as bill_status']));
+        $agency = $this->agencyDeductionsFor($ids(fn ($i) => $i->advance_to === 'agency'));
+        $salary = $this->salaryDeductionsFor($ids(fn ($i) => $i->advance_to === 'staff' && ! empty($i->salary_start_month)));
+
+        return $installments->mapWithKeys(fn ($i) => [$i->id => $this->compute($i, $vendorLogs[(int) $i->id] ?? [], $agency[(int) $i->id] ?? [], $salary[(int) $i->id] ?? [])])->all();
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @param  callable(list<int>): iterable<object>  $query  rows with an installment_id
+     * @return array<int, list<object>>
+     */
+    private static function grouped(array $ids, callable $query): array
+    {
+        $groups = [];
+        if ($ids !== []) {
+            foreach ($query($ids) as $row) {
+                $groups[(int) $row->installment_id][] = $row;
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * @param  list<object>  $logs  the vendor advance's installments_log rows with their bills
+     * @param  list<object>  $agencyDeductions
+     * @param  list<object>  $salaryDeductions
+     */
+    private function compute(object $installment, array $logs, array $agencyDeductions, array $salaryDeductions): array
+    {
         $events = [];
         $pending = 0.0;
         $tracked = true;
 
         if ($installment->advance_to === 'vendor') {
-            $logs = DB::table('installments_log as l')->leftJoin('submit_diesel_bill as b', 'b.diesel_bill_submission_id', '=', 'l.bill_id')
-                ->where('l.installment_id', $installment->id)->where('l.status', 1)->orderBy('l.id')
-                ->get(['l.installment_amount', 'l.paid', 'b.diesel_bill_submission_id as bill_exists', 'b.year', 'b.month', 'b.approved', 'b.approve_upapproved', 'b.status as bill_status']);
             foreach ($logs as $log) {
                 if (! $log->paid) {
                     // only bills that still exist and wait for approval (logs of deleted bills are left behind)
@@ -38,14 +86,14 @@ final class Recovery
                     'amount' => (float) $log->installment_amount];
             }
         } elseif ($installment->advance_to === 'agency') {
-            foreach ($this->agencyDeductions((int) $installment->id) as $d) {
+            foreach ($agencyDeductions as $d) {
                 $events[] = ['label' => 'Bill '.$d->bill_number.($d->bill_date ? ' ('.Carbon::parse($d->bill_date)->format('d M Y').')' : ''), 'amount' => (float) $d->amount];
             }
         } elseif ($installment->advance_to === 'staff') {
             if (empty($installment->salary_start_month)) {
                 $tracked = ! in_array((int) $installment->approve, [1, 2], true);
             } else {
-                foreach ($this->salaryDeductions((int) $installment->id) as $d) {
+                foreach ($salaryDeductions as $d) {
                     $events[] = ['label' => 'Salary '.Carbon::create((int) $d->year, (int) $d->month, 1)->format('M Y'), 'amount' => (float) $d->amount];
                 }
             }
@@ -104,16 +152,28 @@ final class Recovery
     /** @return list<object> */
     private function agencyDeductions(int $installmentId): array
     {
-        return DB::table('agency_advance_deduction as d')->leftJoin('trust_vehicle as tv', 'tv.trust_vehicle_id', '=', 'd.trust_vehicle_id')
+        return $this->agencyDeductionsFor([$installmentId])[$installmentId] ?? [];
+    }
+
+    /** @param list<int> $ids @return array<int, list<object>> */
+    private function agencyDeductionsFor(array $ids): array
+    {
+        return self::grouped($ids, fn ($ids) => DB::table('agency_advance_deduction as d')->leftJoin('trust_vehicle as tv', 'tv.trust_vehicle_id', '=', 'd.trust_vehicle_id')
             ->leftJoin('vehicle as v', 'v.vehicle_id', '=', 'tv.vehicle_id')
-            ->where('d.installment_id', $installmentId)->where('d.status', 1)->orderBy('d.id')
-            ->get(['d.amount', 'tv.bill_number', 'tv.bill_date', 'v.rc_number'])->all();
+            ->whereIn('d.installment_id', $ids)->where('d.status', 1)->orderBy('d.id')
+            ->get(['d.installment_id', 'd.amount', 'tv.bill_number', 'tv.bill_date', 'v.rc_number']));
     }
 
     /** @return list<object> */
     private function salaryDeductions(int $installmentId): array
     {
-        return DB::table('staff_advance_deduction')->where('installment_id', $installmentId)->where('amount', '>', 0)
-            ->orderBy('year')->orderBy('month')->get(['year', 'month', 'amount'])->all();
+        return $this->salaryDeductionsFor([$installmentId])[$installmentId] ?? [];
+    }
+
+    /** @param list<int> $ids @return array<int, list<object>> */
+    private function salaryDeductionsFor(array $ids): array
+    {
+        return self::grouped($ids, fn ($ids) => DB::table('staff_advance_deduction')->whereIn('installment_id', $ids)->where('amount', '>', 0)
+            ->orderBy('year')->orderBy('month')->get(['installment_id', 'year', 'month', 'amount']));
     }
 }

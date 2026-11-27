@@ -2,6 +2,7 @@
 
 namespace App\Services\Maps;
 
+use App\Support\Redact;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -79,7 +80,7 @@ final class RouteLegs
                 'alternatives' => 'true', 'departure_time' => 'now', 'key' => $apiKey,
             ])->json();
         } catch (Throwable $e) {
-            Log::warning('Road leg: Google Directions failed', ['exception' => $e->getMessage()]);
+            Log::warning('Road leg: Google Directions failed', ['exception' => Redact::message($e, [$apiKey])]);
 
             return null;
         }

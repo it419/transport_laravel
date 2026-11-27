@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Software;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Rules\StorableText;
 use App\Services\Software\RoleCatalog;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class RoleForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $id = null;
 
@@ -25,9 +28,16 @@ class RoleForm extends Component
     /** Once the slug is typed by hand, the name no longer rewrites it. */
     public bool $slugTouched = false;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->id === null ? 'add_role' : 'update_role');
+    }
+
     public function mount(?int $id = null): void
     {
-        Gate::authorize('menu', $id === null ? 'add_role' : 'update_role');
+        $this->id = $id;
+        $this->authorizeAccess();
         if ($id !== null) {
             $row = DB::table('roles')->where('id', $id)->first() ?? abort(404);
             $this->id = $id;

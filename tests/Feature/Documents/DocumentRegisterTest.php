@@ -49,6 +49,42 @@ it('uses one row per vehicle everywhere: its category\'s newest, else its newest
         ->and($this->query->currentRow($this->fresh)->id)->toBe($own);
 });
 
+it('picks the same rows for many vehicles at once as for one (DM3), in two queries (performance P10)', function () {
+    Legacy::documentRow($this->fresh, 5, ['rc_document' => 'Lost']);
+    $newer = Legacy::documentRow($this->fresh, 2, ['rc_document' => 'Photocopy']);
+    $none = Legacy::vehicle(['rc_number' => 'PB65NONE01', 'vehicle_sub_type' => 9]);
+
+    DB::enableQueryLog();
+    $rows = $this->query->currentRows([$this->bus, $this->fresh, $none]);
+    expect(DB::getQueryLog())->toHaveCount(2);
+    DB::disableQueryLog();
+
+    expect($rows[$this->bus]->id)->toBe($this->row)->and($rows[$this->fresh]->id)->toBe($newer)
+        ->and($rows)->not->toHaveKey($none)
+        ->and($this->query->currentRows([]))->toBe([]);
+});
+
+it('lists papers out with the same number of queries however many vehicles have them (performance P10)', function () {
+    $count = function () {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->query->issuedOut();
+        $n = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $n;
+    };
+    foreach (range(1, 2) as $i) {
+        Legacy::documentRow(Legacy::vehicle(['rc_number' => 'PB65OUT00'.$i, 'vehicle_sub_type' => 9]), 9, ['rc_document' => 'Issued']);
+    }
+    $few = $count();
+    foreach (range(3, 12) as $i) {
+        Legacy::documentRow(Legacy::vehicle(['rc_number' => 'PB65OUT0'.$i, 'vehicle_sub_type' => 9]), 9, ['rc_document' => 'Issued']);
+    }
+
+    expect($count())->toBe($few)->and(count($this->query->issuedOut()))->toBe(12);
+});
+
 it('saves only the papers changed since the page loaded, keeps old values, adds rows with new ids and skips empty ones', function () {
     $loaded = ($this->loaded)();
     DB::table('document_type')->where('id', $this->row)->update(['permit_document' => 'Lost']); // someone else, meanwhile

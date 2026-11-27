@@ -139,9 +139,13 @@ final class AdvanceQuery
         $ids = fn (string $to, string $key) => $rows->where('advance_to', $to)->pluck($key)->filter()->map(fn ($v) => (int) $v)->unique()->values()->all();
 
         return [
-            'staff' => DB::table('staff')->whereIn('staff_id', $ids('staff', 'staff_id'))->get()->keyBy('staff_id'),
-            'vendors' => DB::table('vendor')->whereIn('vendor_id', $ids('vendor', 'vendor_id'))->get()->keyBy('vendor_id'),
-            'agencies' => DB::table('agency')->whereIn('agency_id', $ids('agency', 'agency_id'))->get()->keyBy('agency_id'),
+            // Only the columns the CSV and the report print: a staff row averages ~24 KB on the real data (P12).
+            'staff' => DB::table('staff')->whereIn('staff_id', $ids('staff', 'staff_id'))
+                ->get(['staff_id', 'employee_id', 'account_number', 'username', 'ifsc_code', 'bank_name', 'bank_branch_name', 'pan_number'])->keyBy('staff_id'),
+            'vendors' => DB::table('vendor')->whereIn('vendor_id', $ids('vendor', 'vendor_id'))
+                ->get(['vendor_id', 'vendor_code', 'account_no', 'vendor_name', 'ifsc_code', 'bank_name', 'bank_branchname', 'pan_no'])->keyBy('vendor_id'),
+            'agencies' => DB::table('agency')->whereIn('agency_id', $ids('agency', 'agency_id'))
+                ->get(['agency_id', 'account_number', 'agency_name', 'ifsc_code', 'bank_name', 'branch_name', 'pan_no'])->keyBy('agency_id'),
             'vehicles' => DB::table('vehicle')->whereIn('vehicle_id', $ids('vendor', 'vehicle_id'))->pluck('rc_number', 'vehicle_id'),
         ];
     }

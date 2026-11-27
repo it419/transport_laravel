@@ -63,6 +63,33 @@ it('counts a staff advance\'s salary deductions, and marks older ones not tracke
         ->and($this->recovery->of(advanceRow($waiting))['tracked'])->toBeTrue(); // gets its start month when approved
 });
 
+it('counts a whole page of advances at once exactly as one by one, in three queries (performance P10)', function () {
+    $vendor = Legacy::advance('vendor', ['advance_amount' => '10000', 'vendor_id' => 5, 'vehicle_id' => 9, 'approve' => 1]);
+    $bill = Legacy::dieselBillRow(5, 9, ['year' => '2026', 'month' => '9', 'approved' => 1]);
+    $waiting = Legacy::dieselBillRow(5, 9, ['month' => '10']);
+    DB::table('installments_log')->insert([
+        ['installment_id' => $vendor, 'installment_amount' => 2500, 'bill_id' => $bill, 'paid' => 1, 'status' => 1],
+        ['installment_id' => $vendor, 'installment_amount' => 1000, 'bill_id' => $waiting, 'paid' => 0, 'status' => 1],
+    ]);
+    $agency = Legacy::advance('agency', ['advance_amount' => '5000', 'agency_id' => 3, 'approve' => 1]);
+    $tv = (int) DB::table('trust_vehicle')->insertGetId(['bill_number' => 'B-77', 'bill_date' => '2026-10-05', 'vehicle_id' => 0, 'agency_id' => '3'], 'trust_vehicle_id');
+    DB::table('agency_advance_deduction')->insert(['installment_id' => $agency, 'agency_id' => 3, 'trust_vehicle_id' => $tv, 'amount' => 1200.50, 'status' => 1, 'created_at' => '2026-10-05 10:00:00']);
+    $staff = Legacy::advance('staff', ['advance_amount' => '6000', 'staff_id' => 7, 'approve' => 1, 'salary_start_month' => '2026-09']);
+    DB::table('staff_advance_deduction')->insert(['installment_id' => $staff, 'staff_id' => 7, 'year' => 2026, 'month' => 9, 'amount' => 1500]);
+    $old = Legacy::advance('staff', ['staff_id' => 7, 'approve' => 1]);
+    $rows = array_map(advanceRow(...), [$vendor, $agency, $staff, $old]);
+
+    DB::enableQueryLog();
+    $many = $this->recovery->ofMany($rows);
+    expect(DB::getQueryLog())->toHaveCount(3);
+    DB::disableQueryLog();
+
+    foreach ($rows as $row) {
+        expect($many[$row->id])->toBe($this->recovery->of($row));
+    }
+    expect($this->recovery->ofMany([]))->toBe([]);
+});
+
 it('gives CI3\'s ledger: a vendor advance\'s monthly installments due so far, an agency\'s deductions with the balance', function () {
     Carbon::setTestNow('2026-11-20');
     $vendor = Legacy::advance('vendor', ['advance_amount' => '10000', 'no_of_installments' => 4, 'due_date' => '2026-08-10']);

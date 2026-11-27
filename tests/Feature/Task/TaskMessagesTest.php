@@ -41,6 +41,28 @@ it('sends the waiting messages oldest first, two seconds apart, each text follow
     Sleep::assertSleptTimes(1); // between the two messages, not before the first
 });
 
+it('gives WhatsApp a link to the task\'s file that works for 2 hours (security review S18)', function () {
+    \Illuminate\Support\Carbon::setTestNow(now());
+    $this->disk->buildTemporaryUrlsUsing(fn ($path, $expires) => 'https://files.test/'.$path.'?expires='.$expires->timestamp);
+
+    $this->messages->sendWaiting();
+
+    expect(collect($this->wa->sent)->firstWhere('kind', 'document')['url'])->toBe('https://files.test/tasks/1790000000.pdf?expires='.now()->addHours(2)->timestamp);
+    \Illuminate\Support\Carbon::setTestNow();
+});
+
+it('reads only the names and mobiles of the people messaged, never whole staff rows (performance P12)', function () {
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $task = app(Tasks::class)->create(['role_id' => 6, 'description' => 'Second list', 'expiry_date' => '2026-12-01 18:00:00'], [$this->asha], 1, byInspector: false, attachment: '1790000000.pdf');
+    $this->messages->sendWaiting(taskId: $task);
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    DB::disableQueryLog();
+
+    expect($queries->filter(fn ($q) => str_starts_with($q, 'select * from `staff`'))->values()->all())->toBe([])
+        ->and(collect($this->wa->sent)->firstWhere('to', '+919000000011')['body'])->toStartWith('Hello Asha Rani,');
+});
+
 it('records a message to a staff member without a valid mobile number as failed, without calling WhatsApp', function () {
     DB::table('lv_task_messages')->where('staff_id', $this->asha)->update(['mobile' => '98765']);
 

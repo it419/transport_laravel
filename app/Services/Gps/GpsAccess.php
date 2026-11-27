@@ -7,6 +7,32 @@ use Illuminate\Support\Facades\DB;
 /** Who may see which vehicles on the GPS pages (CI3 Gpsaccess: gps_full_access, gps_staff_vehicle_access). */
 final class GpsAccess
 {
+    /** Staff the access form's picker shows at a time. */
+    public const STAFF_PAGE = 20;
+
+    /**
+     * The access form's staff picker: active staff (whom a new grant may go to, as CI3's list) found by name or employee
+     * ID, one page at a time, so the form never carries every staff member (performance P11). By name, as the old list.
+     *
+     * @return list<array{id: int, name: string, hint: string}>
+     */
+    public function searchStaff(string $term): array
+    {
+        $like = '%'.addcslashes(trim($term), '%_\\').'%';
+
+        return DB::table('staff')->where('status', 1)
+            ->when(trim($term) !== '', fn ($q) => $q->where(fn ($w) => $w->whereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])->orWhere('employee_id', 'like', $like)))
+            ->orderBy('first_name')->orderBy('last_name')->orderBy('staff_id')->limit(self::STAFF_PAGE)
+            ->get(['staff_id', 'first_name', 'last_name', 'employee_id'])
+            ->map(fn ($s) => ['id' => (int) $s->staff_id, 'name' => trim($s->first_name.' '.$s->last_name), 'hint' => trim((string) $s->employee_id)])->all();
+    }
+
+    /** May a new grant go to this staff member (active, as the old list offered)? */
+    public function staffChoosable(int $staffId): bool
+    {
+        return DB::table('staff')->where('staff_id', $staffId)->where('status', 1)->exists();
+    }
+
     /**
      * Vehicles that can be given: active, approved and still in service (CI3 Gpsaccess::add), by RC.
      *

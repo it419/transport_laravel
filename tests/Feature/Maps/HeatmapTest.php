@@ -60,6 +60,18 @@ it('takes self-transport students with home coordinates from the chosen academie
         ->and($data['self_students'][0]['father_name'])->toBe('Father Rider');
 });
 
+it('looks up master stoppages only in the academies shown, not the whole table (performance P8)', function (string $by) {
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $data = $by === 'academy' ? app(HeatmapQuery::class)->data([$this->baru], [], null) : app(HeatmapQuery::class)->data([], [$this->zone], null);
+    $sql = collect(DB::getQueryLog())->pluck('query')->first(fn ($q) => str_contains($q, 'name_key'));
+    DB::disableQueryLog();
+
+    // The master lookup (grouped by name) carries the academy limit inside it, so MySQL groups one academy's stops.
+    expect($sql)->toMatch('/from `stoppage` where `status` = \? and `academy_id` in /')
+        ->and(collect($data['stoppages'])->firstWhere('stoppage_name', 'Village One')['student_count'])->toBe(3);
+})->with(['academy', 'zone']);
+
 it('filters by zone', function () {
     expect(array_column(app(HeatmapQuery::class)->data([], [$this->zone], null)['academies'], 'academy_id'))->toBe([$this->baru]);
 });

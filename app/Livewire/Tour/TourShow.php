@@ -71,7 +71,7 @@ class TourShow extends Component
             'changedElsewhere' => $history !== [] && $history[0]['approved'] !== ((int) $row->approved === 1),
             'document' => TourQuery::document($row->tour_document),
             'failedUpload' => trim((string) $row->tour_document) === '0',
-            'documentHere' => ($name = TourQuery::document($row->tour_document)) !== null && $uploads->path(Tours::DOCUMENTS, $name) !== null,
+            'documentHere' => ($name = TourQuery::document($row->tour_document)) !== null && $uploads->isStored(Tours::DOCUMENTS, $name),
             'canApprove' => Gate::allows('menu', 'verify_tour'),
             'canEdit' => Gate::allows('menu', 'update_tour'),
         ])->title('Tour to '.trim((string) $row->to_tour));

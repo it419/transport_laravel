@@ -3,6 +3,7 @@
 namespace App\Services\Gps;
 
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -176,6 +177,16 @@ final class GpsReport
      */
     private function lastBills(): array
     {
+        // A scan of every bill (~0.5 s on the real data, no usable index on the free-text date): kept 10 minutes. Bills
+        // are entered a few times a day; a new one shows here within 10 minutes (performance P5).
+        $today = now()->toDateString();
+
+        return Cache::remember('gps-report.last-bills.'.$today, 600, fn () => $this->readLastBills($today));
+    }
+
+    /** @return array<int, array{id: int, date: string, work_type: string}> */
+    private function readLastBills(string $today): array
+    {
         $rows = DB::select(
             "SELECT tv.vehicle_id, tv.trust_vehicle_id, last.bill_day, wt.work_type
              FROM (
@@ -196,7 +207,7 @@ final class GpsReport
              ) last
              JOIN trust_vehicle tv ON tv.trust_vehicle_id = CAST(SUBSTRING(last.k, 12) AS UNSIGNED)
              LEFT JOIN work_type wt ON wt.work_type_id = tv.work_type_id",
-            [now()->toDateString()], // CI3: CURDATE(); bound so tests and the app agree on "today"
+            [$today], // CI3: CURDATE(); bound so tests and the app agree on "today"
         );
 
         $out = [];

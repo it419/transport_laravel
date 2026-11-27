@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Installments;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Installments\AdvanceQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -27,6 +28,8 @@ use Throwable;
 #[Layout('layouts.app')]
 class AdvanceForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     /** Each add emails four people: at most this many per person in 10 minutes. */
@@ -65,14 +68,19 @@ class AdvanceForm extends Component
     /** @var TemporaryUploadedFile|null */
     public $document = null;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        AdvanceAccess::authorize($this->advanceId === null ? 'add' : 'edit_installments');
+    }
+
     public function mount(AdvanceQuery $query, ?int $advance = null): void
     {
+        $this->advanceId = $advance;
+        $this->authorizeAccess();
         if ($advance === null) {
-            AdvanceAccess::authorize('add');
-
             return;
         }
-        AdvanceAccess::authorize('edit_installments');
         $row = $query->find($advance, AdvanceAccess::inspector()) ?? abort(404);
         abort_unless(Advances::editable($row), 403);
         $this->advanceId = $advance;

@@ -45,9 +45,12 @@ it('adds an entry with "add_staffvan" in CI3\'s shape: a new id, approved, activ
     $this->get(route('staffvan.create'))->assertForbidden();
 
     $me = staffVanSignIn(['staffvan', 'add_staffvan'], [$this->baru], role: 24);
-    Livewire::test(StaffVanForm::class)->assertViewHas('vehicles', [$this->bus => 'PB65BUS001'])->assertViewHas('stoppages', [$this->stop => 'Gurdwara Chowk'])
+    Livewire::test(StaffVanForm::class)->assertViewHas('vehicles', [$this->bus => 'PB65BUS001'])
         ->set('academyId', $this->baru)->set('staffType', 'non-teaching')->set('employeeId', 'E-77')->set('empName', 'Harpreet Singh')
-        ->set('vehicleId', $this->bus)->set('stoppageId', $this->stop)->call('save')->assertHasNoErrors()->assertRedirect(route('staffvan.index'));
+        ->set('vehicleId', $this->bus)
+        ->set('stoppageSearch', 'gurd')->assertSee('Gurdwara Chowk')->call('chooseStoppage', $this->stop)
+        ->assertSet('stoppageId', $this->stop)->assertSet('stoppageSearch', '')
+        ->call('save')->assertHasNoErrors()->assertRedirect(route('staffvan.index'));
 
     $row = DB::table('staffvan')->where('emp_name', 'Harpreet Singh')->first();
     expect((int) $row->staffvan_id)->toBe($this->theirs + 1)
@@ -55,6 +58,36 @@ it('adds an entry with "add_staffvan" in CI3\'s shape: a new id, approved, activ
         ->and($row->added_date)->toBe('2026-11-23')
         ->and((int) $row->created_by)->toBe($me)
         ->and((int) $row->staff_approval_status)->toBe(1)->and((int) $row->status)->toBe(1);
+});
+
+it('sends one page of stoppages at a time, found by typing, never the whole list (performance P11)', function () {
+    foreach (range(1, 40) as $i) {
+        DB::table('stoppage')->where('stoppage_id', Legacy::stoppage(sprintf('Village %02d', $i)))->update(['academy_id' => $this->baru]);
+    }
+    staffVanSignIn(['add_staffvan'], [$this->baru]);
+
+    Livewire::test(StaffVanForm::class)
+        ->assertViewHas('stopResults', fn ($r) => count($r) === \App\Queries\StaffVan\StaffVanQuery::STOPPAGE_PAGE)
+        ->assertDontSee('Village 40')->assertDontSee('Cheema Bus Stand')
+        ->set('stoppageSearch', 'village 4')->assertSee('Village 40')->assertDontSee('Village 39')
+        ->set('stoppageSearch', 'cheema')->assertViewHas('stopResults', []);
+});
+
+it('refuses choosing a stoppage of another academy', function () {
+    staffVanSignIn(['add_staffvan'], [$this->baru]);
+
+    Livewire::test(StaffVanForm::class)->call('chooseStoppage', $this->far)->assertHasErrors('stoppageId')->assertSet('stoppageId', null);
+});
+
+it('shows the chosen stoppage, and keeps an edited entry\'s stoppage that is no longer offered', function () {
+    staffVanSignIn(['update_staffvan'], [$this->baru]);
+    DB::table('stoppage')->where('stoppage_id', $this->stop)->update(['academy_id' => $this->cheema]); // moved since
+
+    Livewire::test(StaffVanForm::class, ['entry' => $this->mine])
+        ->assertViewHas('stopChosen', 'Gurdwara Chowk (no longer offered)')
+        ->set('empName', 'Jaspreet Kaur Sidhu')->call('save')->assertHasNoErrors();
+
+    expect((int) DB::table('staffvan')->where('staffvan_id', $this->mine)->value('stoppage_id'))->toBe($this->stop);
 });
 
 it('refuses another academy, vehicle or stoppage, an unknown staff type, empty names and emoji', function () {

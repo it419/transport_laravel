@@ -3,6 +3,7 @@
 namespace App\Livewire\StaffVan;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\StaffVan\StaffVanQuery;
 use App\Rules\StorableText;
 use App\Services\StaffVan\StaffVans;
@@ -23,6 +24,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class StaffVanForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $entryId = null;
 
@@ -45,16 +48,23 @@ class StaffVanForm extends Component
 
     public ?int $stoppageId = null;
 
+    /** What is typed in the stoppage picker: the form shows one page of matching stoppages, never all of them (P11). */
+    public string $stoppageSearch = '';
+
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->entryId === null ? 'add_staffvan' : 'update_staffvan');
+    }
+
     public function mount(StaffVanQuery $query, ?int $entry = null): void
     {
+        $this->entryId = $entry;
+        $this->authorizeAccess();
         if ($entry === null) {
-            Gate::authorize('menu', 'add_staffvan');
-
             return;
         }
-        Gate::authorize('menu', 'update_staffvan');
         $row = $query->find($entry, StaffAcademies::of(auth()->user())) ?? abort(404);
-        $this->entryId = $entry;
         $this->academyId = (int) $row->academy_id;
         $this->staffType = (string) $row->staff_type;
         $this->employeeId = (string) $row->employee_id;
@@ -63,20 +73,35 @@ class StaffVanForm extends Component
         $this->stoppageId = $this->currentStoppage = (int) $row->stoppage_id ?: null;
     }
 
-    /** @return array{academies: array<int, string>, vehicles: array<int, string>, stoppages: array<int, string>} */
+    /** @return array{academies: array<int, string>, vehicles: array<int, string>} */
     private function choices(StaffVanQuery $query): array
     {
         $allowed = StaffAcademies::of(auth()->user());
         $vehicles = $query->vehicleChoices($allowed);
-        $stoppages = $query->stoppageChoices($allowed);
         if ($this->currentVehicle !== null && ! isset($vehicles[$this->currentVehicle])) {
             $vehicles[$this->currentVehicle] = trim((string) DB::table('vehicle')->where('vehicle_id', $this->currentVehicle)->value('rc_number')).' (no longer offered)';
         }
-        if ($this->currentStoppage !== null && ! isset($stoppages[$this->currentStoppage])) {
-            $stoppages[$this->currentStoppage] = trim((string) DB::table('stoppage')->where('stoppage_id', $this->currentStoppage)->value('stoppage_name')).' (no longer offered)';
-        }
 
-        return ['academies' => $query->academyChoices($allowed), 'vehicles' => $vehicles, 'stoppages' => $stoppages];
+        return ['academies' => $query->academyChoices($allowed), 'vehicles' => $vehicles];
+    }
+
+    /** A stoppage this form may save: one of the user's academies (CI3's choices), or the edited entry's own. */
+    private function stoppageOffered(int $id): bool
+    {
+        return $id === $this->currentStoppage || app(StaffVanQuery::class)->stoppageAllowed($id, StaffAcademies::of(auth()->user()));
+    }
+
+    /** The picker's choice; checked here so the field never holds a stoppage the form would refuse. */
+    public function chooseStoppage(int $id): void
+    {
+        if (! $this->stoppageOffered($id)) {
+            $this->addError('stoppageId', 'Choose a stoppage of your academies.');
+
+            return;
+        }
+        $this->stoppageId = $id;
+        $this->stoppageSearch = '';
+        $this->resetErrorBag('stoppageId');
     }
 
     protected function rules(): array
@@ -89,7 +114,7 @@ class StaffVanForm extends Component
             'employeeId' => ['required', 'string', 'max:100', new StorableText],
             'empName' => ['required', 'string', 'max:200', new StorableText],
             'vehicleId' => ['required', 'integer', Rule::in(array_keys($c['vehicles']))],
-            'stoppageId' => ['required', 'integer', Rule::in(array_keys($c['stoppages']))],
+            'stoppageId' => ['required', 'integer', fn ($attribute, $value, $fail) => $this->stoppageOffered((int) $value) ? null : $fail('Choose a stoppage of your academies.')],
         ];
     }
 
@@ -138,7 +163,15 @@ class StaffVanForm extends Component
 
     public function render(StaffVanQuery $query)
     {
-        return view('livewire.staff-van.staff-van-form', $this->choices($query))
-            ->title($this->entryId ? 'Edit staff in van' : 'Add staff in van');
+        $chosen = null;
+        if ($this->stoppageId !== null && ($name = DB::table('stoppage')->where('stoppage_id', $this->stoppageId)->value('stoppage_name')) !== null) {
+            $offered = $query->stoppageAllowed($this->stoppageId, StaffAcademies::of(auth()->user()));
+            $chosen = trim((string) $name).($offered ? '' : ' (no longer offered)');
+        }
+
+        return view('livewire.staff-van.staff-van-form', $this->choices($query) + [
+            'stopResults' => $query->searchStoppages($this->stoppageSearch, StaffAcademies::of(auth()->user())),
+            'stopChosen' => $chosen,
+        ])->title($this->entryId ? 'Edit staff in van' : 'Add staff in van');
     }
 }

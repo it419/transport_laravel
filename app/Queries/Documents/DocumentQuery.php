@@ -56,10 +56,32 @@ final class DocumentQuery
      */
     public function currentRow(int $vehicleId): ?object
     {
-        $category = (int) DB::table('vehicle')->where('vehicle_id', $vehicleId)->value('vehicle_sub_type');
+        return $this->currentRows([$vehicleId])[$vehicleId] ?? null;
+    }
 
-        return DB::table('document_type')->where('vehicle_id', $vehicleId)
-            ->orderByRaw('vehicle_sub_type = ? DESC', [$category])->orderByDesc('id')->first();
+    /**
+     * currentRow() for many vehicles in two queries, whatever their number (performance P10: lists called it per vehicle).
+     *
+     * @param  list<int>  $vehicleIds
+     * @return array<int, object> vehicle id => its row; vehicles without a row are left out
+     */
+    public function currentRows(array $vehicleIds): array
+    {
+        if ($vehicleIds === []) {
+            return [];
+        }
+        $categories = DB::table('vehicle')->whereIn('vehicle_id', $vehicleIds)->pluck('vehicle_sub_type', 'vehicle_id')->map(fn ($c) => (int) $c);
+        $current = [];
+        foreach (DB::table('document_type')->whereIn('vehicle_id', $vehicleIds)->orderByDesc('id')->get() as $row) {
+            $id = (int) $row->vehicle_id;
+            $own = (int) $row->vehicle_sub_type === ($categories[$id] ?? 0);
+            // Rows come newest first: the first of the vehicle's category wins; until one turns up, the newest of any.
+            if (! isset($current[$id]) || ($own && ! $current[$id][1])) {
+                $current[$id] = [$row, $own];
+            }
+        }
+
+        return array_map(fn (array $pick) => $pick[0], $current);
     }
 
     /**
@@ -148,6 +170,7 @@ final class DocumentQuery
         $ids = $vehicles->pluck('vehicle_id')->map(fn ($id) => (int) $id)->all();
         $out = $this->papersOut($ids);
         $open = $this->openIssues($ids);
+        $rows = $this->currentRows($ids);
         $entries = [];
         foreach ($vehicles as $v) {
             $id = (int) $v->vehicle_id;
@@ -163,7 +186,7 @@ final class DocumentQuery
             }
             if ($left !== []) {
                 $entries[] = (object) ['key' => 'v'.$id, 'vehicle_id' => $id, 'rc_number' => $v->rc_number, 'category_name' => $v->category_name,
-                    'papers' => $left, 'issue' => null, 'row' => $this->currentRow($id)];
+                    'papers' => $left, 'issue' => null, 'row' => $rows[$id] ?? null];
             }
         }
 

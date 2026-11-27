@@ -3,6 +3,7 @@
 namespace App\Livewire\Notice;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Notice\NoticeQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -25,6 +26,8 @@ use Livewire\WithFileUploads;
 #[Layout('layouts.app')]
 class NoticeForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     /** Each new notice sends WhatsApp: at most this many per person in 10 minutes. */
@@ -54,16 +57,20 @@ class NoticeForm extends Component
     /** @var TemporaryUploadedFile|null */
     public $document = null;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->noticeId === null ? 'issue_notice' : 'update_issue_notice');
+    }
+
     public function mount(NoticeQuery $query, ?int $notice = null): void
     {
+        $this->noticeId = $notice;
+        $this->authorizeAccess();
         if ($notice === null) {
-            Gate::authorize('menu', 'issue_notice');
-
             return;
         }
-        Gate::authorize('menu', 'update_issue_notice');
         $row = $query->find($notice, StaffAcademies::of(auth()->user())) ?? abort(404);
-        $this->noticeId = $notice;
         $this->kind = $row->staff_type === 'Vendor' ? 'Vendor' : 'Staff';
         $this->personId = (int) ($this->kind === 'Vendor' ? $row->vendor_id : $row->staff_id) ?: null;
         $this->currentKind = $this->kind;

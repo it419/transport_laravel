@@ -41,9 +41,13 @@ final class HeatmapQuery
             ->join('academy as a', 'a.academy_id', '=', 'r.academy_id')
             ->join('vehicle as v', 'v.vehicle_id', '=', 'r.vehicle_id')
             // One master stoppage per name and academy (the first): CI3 joined every one, counting a stop's students
-            // once per duplicate master (review).
+            // once per duplicate master (review). Grouped only within the academies shown: the join needs the route's
+            // academy anyway, and grouping all 20,000 stops took ~0.17 s (performance P8).
             ->leftJoinSub(DB::table('stoppage')->selectRaw('academy_id, LOWER(TRIM(stoppage_name)) AS name_key, MIN(stoppage_id) AS stoppage_id')
-                ->where('status', 1)->groupByRaw('academy_id, LOWER(TRIM(stoppage_name))'), 'm', fn ($j) => $j->whereColumn('m.academy_id', 'r.academy_id')
+                ->where('status', 1)
+                ->when($academyIds !== [], fn ($w) => $w->whereIn('academy_id', $academyIds))
+                ->when($academyIds === [], fn ($w) => $w->whereIn('academy_id', DB::table('academy')->whereIn('zone_id', $zoneIds)->select('academy_id')))
+                ->groupByRaw('academy_id, LOWER(TRIM(stoppage_name))'), 'm', fn ($j) => $j->whereColumn('m.academy_id', 'r.academy_id')
                 ->whereRaw('m.name_key = LOWER(TRIM(sra.stoppage_name))'))
             ->leftJoin('stoppage as sp', 'sp.stoppage_id', '=', 'm.stoppage_id')
             ->where(fn ($q) => $scope($q, 'r.academy_id'))

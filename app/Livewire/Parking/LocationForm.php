@@ -3,6 +3,7 @@
 namespace App\Livewire\Parking;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Parking\ParkingLocationQuery;
 use App\Rules\StorableText;
 use App\Services\Parking\ParkingLocations;
@@ -22,6 +23,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class LocationForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $locationId = null;
 
@@ -33,9 +36,15 @@ class LocationForm extends Component
 
     public string $type = '';
 
-    public function mount(ParkingLocationQuery $query, ?int $location = null): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', ['parking_location', LocationList::GROUP]);
+    }
+
+    public function mount(ParkingLocationQuery $query, ?int $location = null): void
+    {
+        $this->authorizeAccess();
         if ($location === null) {
             return;
         }

@@ -1,5 +1,41 @@
 # Performance and security check, 2026-11-26
 
+## Status (updated 2026-11-26, same day)
+
+Every fix below has a failing test first (TDD). Server settings were changed but need Apache and MySQL restarted (XAMPP Control Panel, as administrator; MySQL only when no test run is going).
+
+| Item | Status | What changed |
+|---|---|---|
+| Load after the restart | measured | `/up`: 1 user 490 → 78 ms; 10 users 13.5 → 78 req/s (p95 766 → 227 ms); 50 users 19.7 → 116 req/s (p95 2.9 s → 0.62 s); 100 users 118 req/s, p95 1.05 s, no errors. Ceiling now ~115 req/s (CPU). |
+| P10 repeated queries | fixed | `DocumentQuery::currentRows()` (Home 83 → 37 queries, Issued 56 → 10), `Recovery::ofMany()` (Advances 36 → 12). Vehicle map left (66 cheap indexed lookups, 0.25 s; batching would change how the Google budget is shared). |
+| P5 GPS report | fixed | Last bills (0.57 s scan) cached 10 min (`GpsReport::lastBills`). The 1.9 MB page itself remains. |
+| P11 big pages | fixed (Staff in Van) | New `x-ui.search-select` (type to search, one page of 20 from the server, choice re-checked): Staff-in-van form 1,707 → 323 KB, 466 → 219 ms. Also the GPS access staff list (`GpsAccess::searchStaff`). That page stays ~1.3 MB: its vehicle checklist lists every GPS vehicle until an academy or RC narrows it: left as is (owner's decision, 2026-11-26). Print reports (1.5–2.2 MB) left: they list every row on purpose. |
+| P7, P8 | fixed (2026-11-27) | Due lists: the bills loop updates each summary in place (`ServiceScheduleQuery::billSummaries`), ~600 → ~330 ms per list (CLI, no OPcache), output identical on the real data, `migration:compare service` 3/3. Heatmap: the master-stoppage lookup groups only the academies shown (`HeatmapQuery`), 673 → ~313 ms; the rest is a full scan of `students_route_apk` (no `route_id` index; legacy table), left. `migration:compare routes` 3/3. |
+| P12 wide rows | fixed (2026-11-27) | The two reads of whole `staff` rows (~24 KB each) now name their columns: the advances bank CSV and report (`AdvanceQuery::beneficiaries`, also vendor and agency) and task WhatsApp recipients (`TaskMessages::queueFor`). `migration:compare installments` 7/7. Every other staff/driver read already names its columns. |
+| P1 OPcache | **done** (restarted) | `C:\xampp\php\php.ini`: `zend_extension=opcache`, enable, 256 MB, `validate_timestamps=1`, `revalidate_freq=0` (edits still show at once). CLI unchanged. Backup `php.ini.bak-2026-11-26`. |
+| P3 buffer pool | **done** (restarted, 1024 MB live) | `C:\xampp\mysql\bin\my.ini`: `innodb_buffer_pool_size=1G` (was 16M). Backup `my.ini.bak-2026-11-26`. |
+| S24 version headers | **done** (`Server: Apache`, no X-Powered-By) | `expose_php=Off`; `httpd-default.conf`: `ServerTokens Prod`, `ServerSignature Off` (backup `.bak-2026-11-26`). HSTS was already sent in production. `.env.example` warns about debug in production. |
+| P4 dashboard | fixed | `dashboard:warm` every 4 min (`routes/console.php`) keeps the admins' figures cached; `Home::adminFigures()`. |
+| P9 S3 checks | fixed | `LegacyUploads::isStored()` (cached 1 h / 2 min, forgotten on store/delete) on the show pages; serving keeps `path()`. |
+| S1 password limiter | fixed | Counted per matched staff id (`PasswordLogin::staffKey`), name only when nobody matches. |
+| S2 vendor vehicles | fixed | `freeVehicles()` / `assign()` take the user's academies. |
+| S3 OTP lockout | fixed | Codes bound to the browser session (`OtpLogin::SESSION_KEY`); device cookie `otp_device` (HMAC) skips the number-wide limits. |
+| S4 proxies | fixed | `config/trustedproxy.php`, `TRUSTED_PROXIES` (empty = header ignored). |
+| S6 secrets in logs | fixed | `App\Support\Redact` in UltraMsg / Google logging. |
+| S7 OTP timing | fixed | Sends padded to `login.otp_send_min_ms` (2000; 0 in tests). |
+| S10 fuel targets | fixed | Vehicles/generators of the user's academies (+ an edited entry's own); odometer shown only for those. |
+| S13 GPS access | fixed | Edit page needs `update_gps_access`; Edit link follows it. |
+| S14 re-check on update | fixed | `App\Livewire\Concerns\ReauthorizesOnUpdate` on 33 components (29 + 4 Assets); guard test. |
+| S15 SSO | fixed | `Sec-Fetch-Site: none` refused for consume/logout; to-legacy asks first (`sso.continue`). |
+| S16 OTP daily cap | fixed | 15 sends/day per number from unknown devices. |
+| S17 | **confirmed, parked by the owner until the end** | Checked 2026-11-27: the gate hash IS CI3's hard-coded password (in git-tracked `legacy/application/controllers/Adminlogin.php`). **You**: run `php artisan login:access-password` and type a new one. Stale comment fixed. |
+| S20 bulk tick | fixed | Status page tick stops after 20 s (`WEB_TICK_SECONDS`); background keeps 90 s. |
+| S21 temp uploads | fixed | `config/livewire.php`: max 10 MB, 20/min. |
+| S11, S12 | kept (your decision) | CI3 behaviour. |
+| S18, S19, S9, S22 | left, for you to decide | 24 h presigned links; .zip in bulk (CI3 parity); separate hostname for Laravel; grouped-slug data model. |
+| S23 league/csv | pending | `composer update league/csv`, coordinated with the other session. |
+| P5–P8, P10–P12 | next | Re-measure after the restarts (OPcache + 1 GB pool change these numbers), then fix the remaining slow pages. |
+
 Read-only. Nothing in the app, the test DB or the assets was changed. The full Pest suite was running in the background throughout and was left alone.
 Security findings come from three code reviews (auth/session/SSO; module authorization; files/output/integrations). "Confirmed" means the code path was traced end to end, not exploited.
 

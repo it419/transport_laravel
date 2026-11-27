@@ -14,7 +14,7 @@ beforeEach(function () {
     $this->cheema = Legacy::academyNamed('Cheema');
     $this->station = Legacy::station($this->baru);
     $this->other = Legacy::station($this->cheema, ['station' => 'CHEEMA PUMP']);
-    $this->bus = Legacy::vehicle(['rc_number' => 'HP71A1111', 'status' => 1]);
+    $this->bus = Legacy::vehicle(['rc_number' => 'HP71A1111', 'status' => 1, 'academy_id' => $this->baru]);
     $this->gen = Legacy::generator($this->baru, 'ENG-77');
     $this->mess = Legacy::fuelDepartment('Bakery');
     Legacy::fuelEntry($this->station, ['vehicle_id' => $this->bus, 'odo_meter_reading' => '283120', 'added_date' => '2025-12-04 10:00:00']);

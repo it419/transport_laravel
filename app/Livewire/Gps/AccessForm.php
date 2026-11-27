@@ -11,8 +11,9 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Give a staff member GPS access: every vehicle, or a list (CI3 Gpsaccess::add + save). Opening needs add_gps_access,
- * saving update_gps_access, as in CI3. Saving replaces what they had.
+ * Give a staff member GPS access: every vehicle, or a list (CI3 Gpsaccess::add + save). Opening the add form needs
+ * add_gps_access, opening someone's grants update_gps_access (security review S13); saving update_gps_access, as in CI3.
+ * Saving replaces what they had.
  */
 #[Layout('layouts.app')]
 class AccessForm extends Component
@@ -27,6 +28,9 @@ class AccessForm extends Component
 
     public ?int $staffId = null;
 
+    /** What is typed in the staff picker: one page of matching staff, never the whole list (performance P11). */
+    public string $staffSearch = '';
+
     public bool $full = false;
 
     /** @var list<int|string> */
@@ -36,14 +40,36 @@ class AccessForm extends Component
 
     public string $search = '';
 
+    /** The page's permission: adding needs add_gps_access; reading and changing someone's grants update_gps_access (S13). */
+    private static function slug(?int $editing): string
+    {
+        return $editing === null ? 'add_gps_access' : 'update_gps_access';
+    }
+
     public function mount(GpsAccess $access, ?int $staff = null): void
     {
-        Gate::authorize('menu', 'add_gps_access');
+        Gate::authorize('menu', self::slug($staff));
         if ($staff !== null) {
             DB::table('staff')->where('staff_id', $staff)->exists() || abort(404);
             $had = $access->of($staff);
             [$this->editing, $this->staffId, $this->full, $this->vehicleIds, $this->current] = [$staff, $staff, $had['full'], $had['vehicle_ids'], $had['vehicle_ids']];
         }
+    }
+
+    /** The staff picker's choice: an active staff member, checked here; editing keeps the staff member it opened with. */
+    public function chooseStaff(GpsAccess $access, int $id): void
+    {
+        if ($this->editing !== null) {
+            return;
+        }
+        if (! $access->staffChoosable($id)) {
+            $this->addError('staffId', 'Choose an active staff member.');
+
+            return;
+        }
+        $this->staffId = $id;
+        $this->staffSearch = '';
+        $this->resetErrorBag('staffId');
     }
 
     public function save(GpsAccess $access)
@@ -70,7 +96,7 @@ class AccessForm extends Component
 
     public function render(GpsAccess $access)
     {
-        Gate::authorize('menu', 'add_gps_access'); // every re-render too: it lists staff and vehicles (review)
+        Gate::authorize('menu', self::slug($this->editing)); // every re-render too: it lists staff and vehicles (review)
         $vehicles = $access->offerable();
         $known = array_map(fn ($v) => (int) $v->vehicle_id, $vehicles);
         foreach (array_diff($this->current, $known) as $gone) { // given before, since out of service: still shown
@@ -91,9 +117,10 @@ class AccessForm extends Component
             'vehicles' => $vehicles,
             'shown' => $shown,
             'selectedRows' => array_values(array_filter($vehicles, fn ($v) => in_array((int) $v->vehicle_id, $selected, true))),
-            'staffOptions' => $this->editing ? [] : DB::table('staff')->where('status', 1)->orderBy('first_name')->orderBy('last_name')
-                ->get(['staff_id', 'first_name', 'last_name', 'employee_id'])
-                ->mapWithKeys(fn ($s) => [$s->staff_id => trim($s->first_name.' '.$s->last_name).($s->employee_id ? ' ('.$s->employee_id.')' : '')])->all(),
+            'staffResults' => $this->editing ? [] : $access->searchStaff($this->staffSearch),
+            'staffChosen' => ! $this->editing && $this->staffId
+                ? DB::table('staff')->where('staff_id', $this->staffId)->selectRaw("TRIM(CONCAT(first_name, ' ', last_name)) AS n")->value('n')
+                : null,
             'staffName' => $this->editing ? DB::table('staff')->where('staff_id', $this->editing)->selectRaw("TRIM(CONCAT(first_name, ' ', last_name)) AS n")->value('n') : null,
             'academies' => collect($vehicles)->filter(fn ($v) => $v->academy_id)->mapWithKeys(fn ($v) => [(int) $v->academy_id => trim((string) $v->academy)])->sort()->all(),
         ])->title($this->editing ? 'Edit GPS access' : 'Give GPS access');

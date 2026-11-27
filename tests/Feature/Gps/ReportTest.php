@@ -99,6 +99,29 @@ it('finds the last bill by its free-text date, ignoring dates after today', func
     Livewire::test(Report::class)->assertViewHas('rows', fn ($rows) => $rows[0]['last_bill'] === ['id' => $last, 'date' => '2026-11-10', 'work_type' => 'Tyre']);
 });
 
+it('reads the last bills (a slow scan of every bill) at most once in 10 minutes (performance P5)', function () {
+    DB::table('work_type')->insert(['work_type_id' => 1, 'work_type' => 'Service', 'status' => 1, 'added_date' => '2026-01-01']);
+    $first = Legacy::trustBill($this->bus, 1, 100, '2026-11-01', ['bill_date' => '2026-11-05']);
+    gpsSignIn(admin: true);
+    $scans = function (callable $open) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $open();
+        $n = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'MAX(CONCAT(bill_day'))->count();
+        DB::disableQueryLog();
+
+        return $n;
+    };
+
+    expect($scans(fn () => Livewire::test(Report::class)))->toBe(1)
+        ->and($scans(fn () => Livewire::test(Report::class)))->toBe(0);
+
+    $newer = Legacy::trustBill($this->bus, 1, 200, '2026-11-01', ['bill_date' => '2026-11-06']);
+    $this->travel(11)->minutes();
+    Livewire::test(Report::class)->assertViewHas('rows', fn ($rows) => $rows[0]['last_bill']['id'] === $newer);
+    expect($first)->not->toBe($newer);
+});
+
 it('links to live tracking with live, and to the bill with view_trust_vehicle', function () {
     $bill = Legacy::trustBill($this->bus, 1, 100, '2026-11-01', ['bill_date' => '2026-11-10']);
     gpsSignIn(['gps_report']);

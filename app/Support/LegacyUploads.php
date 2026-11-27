@@ -8,6 +8,7 @@ use Aws\S3\S3Client;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use RuntimeException;
@@ -94,6 +95,8 @@ final class LegacyUploads
             if ($s3 !== null) {
                 // S3 (CI3's bucket): the name is claimed by a conditional upload that fails if the object exists.
                 if (self::claimOnS3($s3['client'], $s3['bucket'], self::s3Key($s3['config'], $folder, $name), $file->getRealPath(), $types[$extension])) {
+                    self::forgetStored($folder, $name);
+
                     return $name;
                 }
 
@@ -119,6 +122,7 @@ final class LegacyUploads
                 throw new RuntimeException("Could not store the whole file in {$folder}.");
             }
             @chmod($path, 0644);
+            self::forgetStored($folder, $name);
 
             return $name;
         }
@@ -180,6 +184,38 @@ final class LegacyUploads
     }
 
     /**
+     * Whether a stored file is there, for display only ("Document: open"): on S3 each check is a request taking about
+     * 0.7 s, so the answer is remembered, an hour when the file is there and two minutes when not (CI3 may add it).
+     * Store and delete here forget it. Serving and sending always use path(), which asks the disk (performance P9).
+     */
+    public function isStored(string $folder, ?string $name): bool
+    {
+        $name = (string) $name;
+        if (! self::safeName($name)) {
+            return false;
+        }
+        $key = self::storedKey($folder, $name);
+        $known = Cache::get($key);
+        if (is_bool($known)) {
+            return $known;
+        }
+        $there = $this->path($folder, $name) !== null;
+        Cache::put($key, $there, $there ? 3600 : 120);
+
+        return $there;
+    }
+
+    private static function storedKey(string $folder, string $name): string
+    {
+        return 'legacy-upload-stored:'.sha1($folder.'/'.$name);
+    }
+
+    private static function forgetStored(string $folder, string $name): void
+    {
+        Cache::forget(self::storedKey($folder, $name));
+    }
+
+    /**
      * A link to a stored file that works without signing in until it expires (S3: a presigned URL), for a gateway that
      * fetches the file (WhatsApp documents); null when the file is not there or the disk cannot make such links.
      */
@@ -200,6 +236,7 @@ final class LegacyUploads
     {
         if (self::safeName($name)) {
             $this->disk()->delete($folder.'/'.$name);
+            self::forgetStored($folder, $name);
         }
     }
 

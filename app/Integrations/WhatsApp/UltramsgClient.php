@@ -2,6 +2,7 @@
 
 namespace App\Integrations\WhatsApp;
 
+use App\Support\Redact;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -40,7 +41,7 @@ final class UltramsgClient implements WhatsAppClient
         try {
             $response = Http::timeout(15)->get("https://api.ultramsg.com/{$this->instanceId}/messages/statistics", ['token' => $this->token]);
         } catch (Throwable $e) {
-            Log::warning('WhatsApp statistics failed', ['error' => $e->getMessage()]);
+            Log::warning('WhatsApp statistics failed', ['error' => Redact::message($e, [$this->token, $this->instanceId])]);
 
             return null;
         }
@@ -60,7 +61,7 @@ final class UltramsgClient implements WhatsAppClient
                     'token' => $this->token,
                 ]);
         } catch (Throwable $e) {
-            Log::warning('WhatsApp send failed', ['kind' => $kind, 'error' => $e->getMessage()]);
+            Log::warning('WhatsApp send failed', ['kind' => $kind, 'error' => Redact::message($e, [$this->token, $this->instanceId])]);
 
             return false;
         }

@@ -3,6 +3,7 @@
 namespace App\Livewire\Parking;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Parking\ParkingAssignmentQuery;
 use App\Queries\Parking\ParkingLocationQuery;
 use App\Queries\Parking\ParkingScope;
@@ -23,6 +24,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class AssignmentForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $assignmentId = null;
 
@@ -43,9 +46,15 @@ class AssignmentForm extends Component
     #[Locked]
     public int $droppedPlaces = 0;
 
-    public function mount(ParkingAssignmentQuery $query, ?int $assignment = null): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', ['vehicle_parking', LocationList::GROUP]);
+    }
+
+    public function mount(ParkingAssignmentQuery $query, ?int $assignment = null): void
+    {
+        $this->authorizeAccess();
         $only = StaffAcademies::of(auth()->user());
         if ($assignment === null) {
             $this->vehicleId = ($v = request()->integer('vehicle')) > 0 && ParkingScope::allowsVehicle($v, $only) ? $v : null;

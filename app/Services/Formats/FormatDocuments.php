@@ -67,14 +67,28 @@ final class FormatDocuments
     /** The file's path on the legacy_uploads disk, or null when the row has none or it is not on this server. */
     public function documentPath(object $row): ?string
     {
-        $name = (string) $row->format_doc_document;
-        // Only names shaped like the ones CI3 and this app write (1753079564.pdf, 1794373200_2.xlsx): no separators of
-        // any OS, no dots but the extension's, so a crafted value can never point elsewhere on the shared disk.
-        if (preg_match('/^[A-Za-z0-9][A-Za-z0-9_]*\.[A-Za-z0-9]{1,5}$/', $name) !== 1) {
-            return null;
-        }
+        $name = self::documentName($row);
 
-        return app(LegacyUploads::class)->path(self::FOLDER, $name);
+        return $name === null ? null : app(LegacyUploads::class)->path(self::FOLDER, $name);
+    }
+
+    /** For display only ("Open document"): remembered, not asked of S3 on every render (LegacyUploads::isStored, P9). */
+    public function hasStoredDocument(object $row): bool
+    {
+        $name = self::documentName($row);
+
+        return $name !== null && app(LegacyUploads::class)->isStored(self::FOLDER, $name);
+    }
+
+    /**
+     * Only names shaped like the ones CI3 and this app write (1753079564.pdf, 1794373200_2.xlsx): no separators of any
+     * OS, no dots but the extension's, so a crafted value can never point elsewhere on the shared disk.
+     */
+    private static function documentName(object $row): ?string
+    {
+        $name = (string) $row->format_doc_document;
+
+        return preg_match('/^[A-Za-z0-9][A-Za-z0-9_]*\.[A-Za-z0-9]{1,5}$/', $name) === 1 ? $name : null;
     }
 
     /** False for rows without a file, including "0" and "", which CI3 stored when an upload failed. */

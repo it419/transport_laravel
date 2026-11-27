@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Interview;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Interview\InterviewCandidateQuery;
 use App\Rules\StorableText;
 use App\Services\Interview\InterviewCandidates;
@@ -16,6 +17,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class CandidateForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $candidateId = null;
 
@@ -37,15 +40,24 @@ class CandidateForm extends Component
 
     public string $reference = '';
 
-    public function mount(InterviewCandidateQuery $query, ?int $candidate = null): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', 'add_interview');
+        if ($this->candidateId !== null) {
+            Gate::authorize('menu', 'update_interview');
+        }
+    }
+
+    public function mount(InterviewCandidateQuery $query, ?int $candidate = null): void
+    {
+        $this->candidateId = $candidate;
+        $this->authorizeAccess();
 
         if ($candidate === null) {
             return;
         }
 
-        Gate::authorize('menu', 'update_interview');
         $row = $query->find($candidate) ?? abort(404);
 
         $this->candidateId = (int) $row->int_id;

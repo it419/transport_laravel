@@ -10,4 +10,11 @@ return [
 
     // How long the gate stays open in a browser session once passed.
     'password_access_minutes' => 15,
+
+    /*
+    | Every OTP send answers after at least this many milliseconds, whether or not the number is staff: a staff number
+    | waits for WhatsApp, an unknown one does not, and the difference would tell which numbers are staff (security
+    | review S7). 0 in tests (phpunit.xml).
+    */
+    'otp_send_min_ms' => (int) env('OTP_SEND_MIN_MS', 2000),
 ];

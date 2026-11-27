@@ -86,7 +86,8 @@ it('sends CI3\'s WhatsApp text and the document as a link only the gateway opens
     expect(app(NoticeMessages::class)->send($id, 44))->toBeTrue()
         ->and($fake->sent)->toBe([
             ['to' => '+919876543210', 'body' => "Notice Issued,\n\nName : Gurpreet Singh\nNotice Type : Punctuality\nDescription : Late twice\n"],
-            ['to' => '+919876543210', 'body' => 'Notice Document', 'kind' => 'document', 'url' => 'https://files.test/issuenotice/notice_document/'.$document.'?expires='.now()->addDay()->timestamp, 'filename' => $document],
+            // The link works for 2 hours: made at send time, the gateway fetches it within minutes (security review S18)
+            ['to' => '+919876543210', 'body' => 'Notice Document', 'kind' => 'document', 'url' => 'https://files.test/issuenotice/notice_document/'.$document.'?expires='.now()->addHours(2)->timestamp, 'filename' => $document],
         ])
         ->and(DB::table('lv_notice_messages')->orderBy('id')->get(['kind', 'mobile', 'sent', 'note'])->map(fn ($r) => (array) $r)->all())->toBe([
             ['kind' => 'text', 'mobile' => '9876543210', 'sent' => 1, 'note' => null], ['kind' => 'document', 'mobile' => '9876543210', 'sent' => 1, 'note' => null],

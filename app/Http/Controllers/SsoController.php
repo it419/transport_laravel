@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\View\View;
 
 class SsoController
 {
@@ -43,11 +44,17 @@ class SsoController
         return redirect()->to(url($claims['path']));
     }
 
-    public function toLegacy(Request $request, SsoToken $tokens): RedirectResponse
+    public function toLegacy(Request $request, SsoToken $tokens): RedirectResponse|View
     {
-        self::refuseCrossSite($request);
+        abort_if(self::fetchSite($request) === 'cross-site', 403);
         $path = (string) $request->query('path', '');
         abort_unless(SsoToken::isSafePath($path), 400);
+
+        // Opened from outside the apps (a bookmark, or a link in WhatsApp or an email): CI3 runs some actions on GET, so
+        // ask first instead of opening the page at once; the button is a click inside this app (security review S15).
+        if (self::fetchSite($request) === 'none') {
+            return view('sso.continue', ['path' => $path, 'url' => $request->fullUrl()]);
+        }
 
         $token = $tokens->mint((int) Auth::id(), $path, SsoToken::AUD_LEGACY);
 
@@ -70,12 +77,19 @@ class SsoController
 
     /**
      * The bridge works by GET, which a cookie accompanies even when another site starts the navigation (SameSite=Lax).
-     * A request the browser marks as started by another site is refused: no CI3 session minted for a page an attacker
-     * chose, no sign-out forced, no sign-in planted (hardening H5). Browsers without the header are not affected.
+     * Real bridge requests start inside one of the two apps. A request the browser marks as started by another site
+     * ("cross-site", hardening H5) or by no site at all ("none": a link opened from WhatsApp or an email, the address
+     * bar; security review S15) is refused: no sign-in planted, no sign-out forced. Browsers without the header are not
+     * affected.
      */
     private static function refuseCrossSite(Request $request): void
     {
-        abort_if($request->headers->get('Sec-Fetch-Site') === 'cross-site', 403);
+        abort_if(in_array(self::fetchSite($request), ['cross-site', 'none'], true), 403);
+    }
+
+    private static function fetchSite(Request $request): ?string
+    {
+        return $request->headers->get('Sec-Fetch-Site');
     }
 
     private function reject(string $reason, ?int $staffId = null): RedirectResponse

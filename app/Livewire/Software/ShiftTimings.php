@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Software;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Services\Software\ShiftTimingStore;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -16,6 +17,8 @@ use Livewire\Component;
 #[Title('Shift timings')]
 class ShiftTimings extends Component
 {
+    use ReauthorizesOnUpdate;
+
     private const TIME = 'regex:/^([01]\d|2[0-3]):[0-5]\d$/';
 
     #[Url]
@@ -39,9 +42,15 @@ class ShiftTimings extends Component
 
     public string $fillOut = '';
 
-    public function mount(ShiftTimingStore $store): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', 'add_shift_timing');
+    }
+
+    public function mount(ShiftTimingStore $store): void
+    {
+        $this->authorizeAccess();
         $this->load($store);
     }
 

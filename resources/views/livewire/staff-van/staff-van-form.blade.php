@@ -26,8 +26,10 @@
                     <x-ui.field label="Vehicle" for="vehicleId" name="vehicleId" required>
                         <x-ui.select id="vehicleId" name="vehicleId" wire:model="vehicleId" placeholder="Select vehicle" :options="$vehicles" />
                     </x-ui.field>
-                    <x-ui.field label="Stoppage" for="stoppageId" name="stoppageId" required>
-                        <x-ui.select id="stoppageId" name="stoppageId" wire:model="stoppageId" placeholder="Select stoppage" :options="$stoppages" />
+                    <x-ui.field label="Stoppage" for="stoppageSearch" name="stoppageId" required>
+                        <x-ui.search-select id="stoppageSearch" name="stoppageId" search="stoppageSearch" choose="chooseStoppage"
+                            :chosen="$stopChosen" placeholder="Type a stoppage name"
+                            :results="array_map(fn ($s) => ['id' => $s['id'], 'name' => $s['name'], 'hint' => $s['academy']], $stopResults)" />
                     </x-ui.field>
                 </div>
                 <div class="flex justify-end gap-2 border-t border-line pt-4">

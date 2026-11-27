@@ -107,16 +107,30 @@ final class FuelQuery
 
     // ---------- Options ----------
 
-    /** @return array<int, string> active vehicles (CI3's add form: status 1) */
-    public function vehicleOptions(): array
+    /**
+     * Active vehicles of the user's academies (CI3's add form: status 1, every academy; security review S10 limits
+     * them), plus $keep: the vehicle an edited entry already has, whatever its academy.
+     *
+     * @param  list<int>|null  $allowed  StaffAcademies::of(): null every academy, [] none
+     * @return array<int, string>
+     */
+    public function vehicleOptions(?array $allowed, ?int $keep = null): array
     {
-        return DB::table('vehicle')->where('status', 1)->orderBy('rc_number')->pluck('rc_number', 'vehicle_id')->map(fn ($n) => trim((string) $n))->all();
+        return DB::table('vehicle')->where('status', 1)
+            ->when($allowed !== null, fn ($q) => $q->where(fn ($q) => $q->whereIn('academy_id', $allowed)->when($keep !== null, fn ($q) => $q->orWhere('vehicle_id', $keep))))
+            ->orderBy('rc_number')->pluck('rc_number', 'vehicle_id')->map(fn ($n) => trim((string) $n))->all();
     }
 
-    /** @return array<int, string> active generators, "engine no (academy)" */
-    public function generatorOptions(): array
+    /**
+     * Active generators of the user's academies, "engine no (academy)", plus $keep (as vehicleOptions).
+     *
+     * @param  list<int>|null  $allowed
+     * @return array<int, string>
+     */
+    public function generatorOptions(?array $allowed, ?int $keep = null): array
     {
         return DB::table('generators as g')->leftJoinSub(AcademyRows::one(), 'a', 'a.academy_id', '=', 'g.academy_id')->where('g.status', 1)
+            ->when($allowed !== null, fn ($q) => $q->where(fn ($q) => $q->whereIn('g.academy_id', $allowed)->when($keep !== null, fn ($q) => $q->orWhere('g.id', $keep))))
             ->orderBy('g.engine_no')->get(['g.id', 'g.engine_no', 'a.academy'])
             ->mapWithKeys(fn ($g) => [(int) $g->id => trim((string) $g->engine_no).($g->academy ? ' ('.trim($g->academy).')' : '')])->all();
     }

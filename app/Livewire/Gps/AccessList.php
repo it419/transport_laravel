@@ -47,6 +47,7 @@ class AccessList extends Component
         return view('livewire.gps.access-list', [
             'rows' => $access->holders(),
             'canAdd' => Gate::allows('menu', 'add_gps_access'),
+            'canEdit' => Gate::allows('menu', 'update_gps_access'),
             'canRemove' => Gate::allows('menu', 'deactivate_gps_access'),
             'pending' => $pending,
         ]);

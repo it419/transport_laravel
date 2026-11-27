@@ -661,4 +661,163 @@ final class Legacy
     {
         DB::table('staff_academy')->insert(['staff_id' => $staffId, 'academy_id' => $academyId, 'role_id' => 0, 'zone_id' => 0, 'created_by' => 1, 'status' => $status]);
     }
+
+    /** An asset type as CI3's saveasset_type writes it. */
+    public static function assetType(string $name, array $attrs = []): int
+    {
+        return (int) DB::table('asset_type')->insertGetId(array_merge(['asset_type' => $name, 'created_by' => 1, 'added_date' => '2026-01-01 10:00:00', 'status' => 1], $attrs), 'asset_type_id');
+    }
+
+    /** An asset unit as CI3's saveunit writes it. */
+    public static function assetUnit(string $name, array $attrs = []): int
+    {
+        return (int) DB::table('asset_unit')->insertGetId(array_merge(['unit_name' => $name, 'created_by' => 1, 'added_date' => '2026-01-01 10:00:00', 'status' => 1], $attrs), 'asset_unit_id');
+    }
+
+    /** An asset as CI3's saveasset writes it. */
+    public static function assetItem(int $typeId, int $unitId, string $name, array $attrs = []): int
+    {
+        return (int) DB::table('asset')->insertGetId(array_merge(['asset_type_id' => $typeId, 'asset_unit_id' => $unitId, 'asset_name' => $name, 'created_by' => 1,
+            'added_date' => '2026-01-01 10:00:00', 'updated_date' => '2026-01-01', 'status' => 1], $attrs), 'asset_id');
+    }
+
+    /** An academy's stock row (asset_inventory) with its first history line, as CI3's save_asset_inventory writes them. */
+    public static function assetStock(int $academyId, int $assetId, float $quantity, array $attrs = []): int
+    {
+        $asset = DB::table('asset')->where('asset_id', $assetId)->first();
+        $id = (int) DB::table('asset_inventory')->insertGetId(array_merge(['academy_id' => $academyId, 'asset_type_id' => $asset->asset_type_id ?? 0, 'asset_id' => $assetId,
+            'asset_unit_id' => $asset->asset_unit_id ?? 0, 'room' => '', 'quantity' => $quantity, 'cost' => '100', 'action_type_id' => '1', 'created_by' => '1',
+            'added_date' => '2026-01-02 10:00:00', 'updated_date' => '0000-00-00 00:00:00', 'status' => 1], $attrs), 'asset_inventory_id');
+        DB::table('asset_inventory_history')->insert(['asset_inventory_id' => $id, 'academy_id' => $academyId, 'opening' => 0, 'balance' => $quantity, 'action_type_id' => 1,
+            'cost' => (int) ($attrs['cost'] ?? 100), 'action_value' => 0, 'created_by' => 1, 'added_date' => $attrs['added_date'] ?? '2026-01-02 10:00:00',
+            'updated_date' => '0000-00-00 00:00:00', 'status' => 1]);
+
+        return $id;
+    }
+
+    /** A movement (asset_inventory_history line) on a stock row, as CI3's save_inventory_history writes it. */
+    public static function assetMove(int $stockId, int $action, float $value, float $opening, array $attrs = []): int
+    {
+        $academy = (int) DB::table('asset_inventory')->where('asset_inventory_id', $stockId)->value('academy_id');
+        $balance = $action === 1 ? $opening + $value : $opening - $value;
+
+        return (int) DB::table('asset_inventory_history')->insertGetId(array_merge(['asset_inventory_id' => $stockId, 'academy_id' => $academy, 'opening' => $opening,
+            'balance' => $balance, 'action_type_id' => $action, 'action_value' => $value, 'cost' => 100, 'created_by' => 1, 'added_date' => '2026-02-01 10:00:00',
+            'updated_date' => '0000-00-00 00:00:00', 'status' => 1], $attrs), 'asset_inventory_history_id');
+    }
+
+    /** A generator kVA rating (generator_kva has no AUTO_INCREMENT locally). */
+    public static function generatorKva(string $kva): int
+    {
+        $id = (int) DB::table('generator_kva')->max('id') + 1;
+        DB::table('generator_kva')->insert(['id' => $id, 'kva' => $kva, 'created_by' => 1, 'status' => 1]);
+
+        return $id;
+    }
+
+    /** A generator manufacturer (no AUTO_INCREMENT locally). */
+    public static function generatorMaker(string $name): int
+    {
+        $id = (int) DB::table('generator_manufacturers')->max('id') + 1;
+        DB::table('generator_manufacturers')->insert(['id' => $id, 'name' => $name, 'status' => 1, 'created_by' => 1]);
+
+        return $id;
+    }
+
+    /**
+     * A generator zone: CI3 names it from the "zone" table by zone_id, and its generator list also needs a "zones" row
+     * with that id (an inner join). Both are made, with the same id.
+     */
+    public static function zonesRow(string $name): int
+    {
+        $id = max((int) DB::table('zones')->max('id'), (int) DB::table('zone')->max('zone_id')) + 1; // zones has no AUTO_INCREMENT locally
+        DB::table('zones')->insert(['id' => $id, 'city' => '', 'name' => $name, 'zone_code' => '', 'pincode' => '', 'created_at' => '2024-01-01 00:00:00', 'status' => 1]);
+        DB::table('zone')->insert(['id' => (int) DB::table('zone')->max('id') + 1, 'zone_id' => $id, 'zone' => $name, 'status' => 1, 'added_date' => '2024-01-01 00:00:00']);
+
+        return $id;
+    }
+
+    /** A work type (work_type has no AUTO_INCREMENT locally). */
+    public static function workType(string $name, int $status = 1): int
+    {
+        $id = (int) DB::table('work_type')->max('work_type_id') + 1;
+        DB::table('work_type')->insert(['work_type_id' => $id, 'work_type' => $name, 'status' => $status, 'added_date' => '2024-01-01 00:00:00']);
+
+        return $id;
+    }
+
+    /** A sub work type (no AUTO_INCREMENT locally). */
+    public static function subWorkType(int $workTypeId, string $name): int
+    {
+        $id = (int) DB::table('sub_work_type')->max('sub_work_type_id') + 1;
+        DB::table('sub_work_type')->insert(['sub_work_type_id' => $id, 'work_type_id' => $workTypeId, 'sub_work_type' => $name, 'status' => 1, 'added_date' => '2024-01-01 00:00:00']);
+
+        return $id;
+    }
+
+    /** A generator with every column CI3's save_generator writes. */
+    public static function generatorRow(int $zonesId, int $academyId, int $kvaId, int $makerId, string $engineNo, array $attrs = []): int
+    {
+        $id = (int) DB::table('generators')->max('id') + 1;
+        DB::table('generators')->insert(array_merge(['id' => $id, 'zone_id' => $zonesId, 'academy_id' => $academyId, 'engine_no' => $engineNo, 'generator_type' => 'Silent',
+            'manufacturing_date' => '2020-01-01', 'purchase_date' => '2020-06-01', 'cooling_type' => 'Air Cooled', 'no_of_cylinders' => 4, 'fuel_type' => 'Diesel',
+            'manufacturer_id' => $makerId, 'kva_id' => $kvaId, 'average' => '3', 'base_type' => 'Fixed', 'attachment' => '', 'another_attachment' => '', 'picture' => '',
+            'status' => 1, 'created_by' => 1, 'created_at' => '2024-01-01 10:00:00'], $attrs));
+
+        return $id;
+    }
+
+    /** A generator bill as CI3's savegeneratorbill writes it (not approved, active). */
+    public static function generatorBill(int $generatorId, array $attrs = []): int
+    {
+        $gen = DB::table('generators')->where('id', $generatorId)->first();
+        $id = (int) DB::table('generator_bill')->max('id') + 1;
+        DB::table('generator_bill')->insert(array_merge(['id' => $id, 'generator_id' => $generatorId, 'work_type_id' => 0, 'sub_work_type_id' => 0,
+            'zone' => 'Zone', 'zone_id' => $gen->zone_id ?? 0, 'academy' => 'Academy', 'academy_id' => $gen->academy_id ?? 0, 'estimate_title' => 'Service',
+            'bill_number' => 'B-'.$id, 'bill_date' => '2026-10-05', 'year' => 2026, 'month' => 10, 'agency_id' => 0, 'total_expense_in_this_work_type' => 0,
+            'total_expense_on_generator' => 0, 'last_meter_reading' => 100, 'meter_reading' => 120, 'total_quantity' => 0, 'total_amount' => 0, 'bill_copy' => '',
+            'log_book_copy' => '', 'anyother_document' => '', 'created_by' => 1, 'approved_by_inspactor' => 0, 'ins_app_id' => 0, 'approved_by_maintenance' => 0,
+            'approved_by_audit' => 0, 'status' => 1, 'description' => '', 'created_at' => '2026-10-06 10:00:00'], $attrs));
+
+        return $id;
+    }
+
+    /** A generator bill line (generator_bill_material has no AUTO_INCREMENT locally). */
+    public static function generatorLine(int $billId, int $materialId, int $quantity, string $rate, string $amount, array $attrs = []): int
+    {
+        $m = DB::table('material')->where('material_id', $materialId)->first();
+        $id = (int) DB::table('generator_bill_material')->max('id') + 1;
+        DB::table('generator_bill_material')->insert(array_merge(['id' => $id, 'generator_bill_id' => $billId, 'material_type_id' => $m->material_type_id ?? 0,
+            'material_unit_id' => $m->material_unit_id ?? 0, 'material_id' => $materialId, 'quantity' => $quantity, 'rate' => $rate, 'amount' => $amount, 'remarks' => '',
+            'created_by' => 1, 'status' => 1], $attrs));
+
+        return $id;
+    }
+
+    /** A conductor (other columns get MySQL's implicit defaults, as the test DB is not strict). */
+    public static function conductorRow(int $academyId, array $attrs = []): int
+    {
+        return (int) DB::table('conductor')->insertGetId(array_merge(['zone_id' => 1, 'academy_id' => $academyId, 'conductor_approval_status' => 1, 'status' => 1,
+            'added_date' => '2026-01-01 00:00:00'], $attrs), 'conductor_id');
+    }
+
+    /** A driver (other columns get MySQL's implicit defaults). */
+    public static function driverRow(int $academyId, array $attrs = []): int
+    {
+        return (int) DB::table('driver')->insertGetId(array_merge(['zone_id' => 1, 'academy_id' => $academyId, 'driver_approval_status' => 1, 'status' => 1,
+            'added_date' => '2026-01-01 00:00:00'], $attrs), 'driver_id');
+    }
+
+    /** An academy's seat limit as CI3's save_*_seat_control writes it (kind: vehicle, conductor, driver). */
+    public static function seatLimit(string $kind, int $zoneId, int $academyId, array $attrs = []): int
+    {
+        [$table, $key, $fields] = match ($kind) {
+            'vehicle' => ['academy_vehicle_seat_max_count', 'vehicle_seat_control_id', ['max_vehicle_allowed' => 20, 'max_seat_allowed' => 500]],
+            'conductor' => ['academy_conductor_seat_max_count', 'conductor_seat_control_id', ['max_conductor_allowed' => 10]],
+            'driver' => ['academy_driver_seat_max_count', 'driver_seat_control_id', ['max_driver_allowed' => 10]],
+        };
+
+        return (int) DB::table($table)->insertGetId(array_merge(['zone_id' => $zoneId, 'academy_id' => $academyId] + $fields
+            + ['added_date' => '2026-01-01 10:00:00', 'status' => 1, 'approve' => 1], $attrs), $key);
+    }
 }

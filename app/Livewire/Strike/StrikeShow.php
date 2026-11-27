@@ -31,8 +31,8 @@ class StrikeShow extends Component
 
         return view('livewire.strike.strike-show', [
             'r' => $row,
-            'documentHere' => $uploads->path(StrikeSettlements::DOCUMENTS, $row->document) !== null,
-            'settlementHere' => $uploads->path(StrikeSettlements::SETTLEMENTS, $row->settlement_document) !== null,
+            'documentHere' => $uploads->isStored(StrikeSettlements::DOCUMENTS, $row->document),
+            'settlementHere' => $uploads->isStored(StrikeSettlements::SETTLEMENTS, $row->settlement_document),
             'canManage' => Gate::allows('menu', 'add_strike_settlement'),
         ])->title('Strike at '.($row->academy_name ?: 'academy'));
     }

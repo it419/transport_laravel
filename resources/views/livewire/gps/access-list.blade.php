@@ -35,9 +35,9 @@
                         @endif
                     </td>
                     <td class="w-px whitespace-nowrap text-right">
-                        @if ($canAdd || $canRemove)
+                        @if ($canEdit || $canRemove)
                             <x-ui.dropdown>
-                                @if ($canAdd)
+                                @if ($canEdit)
                                     <x-ui.dropdown-item icon="wrench" :href="route('gps.access.edit', $row->staff_id)">Edit</x-ui.dropdown-item>
                                 @endif
                                 @if ($canRemove)

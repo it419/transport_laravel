@@ -26,6 +26,11 @@ legacy/assets/uploads/
 
 # ---- Third-party and large ----
 vendor/
+# "vendor/" also matched the Vendor Management module's folders (Git ignores case on Windows), so they were never
+# committed: keep them.
+!/app/**/Vendor/
+!/resources/views/livewire/vendor/
+!/tests/Feature/Vendor/
 venv/
 node_modules/
 user_guide/

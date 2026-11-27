@@ -22,10 +22,24 @@ it('adds an entry and lists it', function () {
         ->type('#employeeId', 'E-77')
         ->type('#empName', 'Harpreet Singh')
         ->select('#vehicleId', (string) $this->bus)
-        ->select('#stoppageId', (string) $this->stop)
+        ->type('#stoppageSearch', 'gurd')
+        ->click('[role="option"]:has-text("Gurdwara Chowk")')
+        ->assertAttribute('#stoppageSearch', 'placeholder', 'Gurdwara Chowk')
         ->click('Save entry')
         ->assertPathIs('/staff-in-van')
         ->assertSee('Harpreet Singh')
+        ->assertNoJavaScriptErrors();
+});
+
+it('chooses a stoppage with the keyboard: type, arrow down, Enter', function () {
+    $second = Legacy::stoppage('Gurdwara Road');
+    DB::table('stoppage')->where('stoppage_id', $second)->update(['academy_id' => $this->baru]);
+
+    visit('/staff-in-van/create')
+        ->type('#stoppageSearch', 'gurdwara')
+        ->assertSee('Gurdwara Road')
+        ->keys('#stoppageSearch', ['ArrowDown', 'Enter'])
+        ->assertAttribute('#stoppageSearch', 'placeholder', 'Gurdwara Road')
         ->assertNoJavaScriptErrors();
 });
 

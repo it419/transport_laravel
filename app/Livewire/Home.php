@@ -32,6 +32,21 @@ class Home extends Component
         return 'dashboard.admin.'.$today;
     }
 
+    /** The organisation-wide figures admins see; seconds to build on the real data, hence cached and warmed. */
+    public static function adminFigures(DashboardQuery $query, InsightsQuery $insights, string $today): array
+    {
+        return [
+            'generatedAt' => now()->toDateTimeString(),
+            'totals' => $query->totals(),
+            'attendance' => $query->staffAttendance($today),
+            'expiries' => $query->documentExpiries($today),
+            'fleet' => $insights->fleetOnRoad($today),
+            'openIssues' => $insights->openIssues($today),
+            'approvals' => $insights->approvals(),
+            'diesel' => $insights->dieselSpend($today),
+        ];
+    }
+
     /** "Refresh" on the page: drop the cached figures and read them again. */
     public function refreshFigures(): void
     {
@@ -68,16 +83,8 @@ class Home extends Component
         ];
 
         if ($isAdmin) {
-            $figures = Cache::remember(self::adminCacheKey($today), self::ADMIN_CACHE_SECONDS, fn () => [
-                'generatedAt' => now()->toDateTimeString(),
-                'totals' => $query->totals(),
-                'attendance' => $query->staffAttendance($today),
-                'expiries' => $query->documentExpiries($today),
-                'fleet' => $insights->fleetOnRoad($today),
-                'openIssues' => $insights->openIssues($today),
-                'approvals' => $insights->approvals(),
-                'diesel' => $insights->dieselSpend($today),
-            ]);
+            // Built every 4 minutes by dashboard:warm, so an admin rarely waits for it (performance P4).
+            $figures = Cache::remember(self::adminCacheKey($today), self::ADMIN_CACHE_SECONDS, fn () => self::adminFigures($query, $insights, $today));
 
             return view('livewire.home', array_merge($data, $figures, [
                 'approvals' => array_map(

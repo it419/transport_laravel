@@ -13,7 +13,7 @@ beforeEach(function () {
     Carbon::setTestNow('2025-12-10 10:30:00');
     $this->baru = Legacy::academyNamed('Baru Sahib');
     $this->station = Legacy::station($this->baru);
-    $this->bus = Legacy::vehicle(['rc_number' => 'HP71A1111', 'status' => 1]);
+    $this->bus = Legacy::vehicle(['rc_number' => 'HP71A1111', 'status' => 1, 'academy_id' => $this->baru]);
 });
 afterEach(fn () => Carbon::setTestNow());
 
@@ -99,4 +99,44 @@ it('never names another academy\'s pump reading in a validation message either',
     Livewire::test(EntryForm::class)->set('stationId', $theirs)->set('issueType', '1')->set('fuelType', '2')
         ->set('quantity', '1000')->set('rate', '87.17')->set('amount', '87170')->set('meter', '5')->call('save')
         ->assertHasErrors('stationId')->assertHasNoErrors('meter')->assertDontSee('7,777,123');
+});
+
+it('issues only to vehicles and generators of the user\'s academies, and never names another academy\'s odometer (security review S10)', function () {
+    fuelSignIn(['add_issue_fuel'], [$this->baru]);
+    $cheema = Legacy::academyNamed('Cheema');
+    $van = Legacy::vehicle(['rc_number' => 'PB10CHEEMA', 'status' => 1, 'academy_id' => $cheema]);
+    $gen = Legacy::generator($cheema, 'ENG-CHEEMA');
+    Legacy::fuelEntry(Legacy::station($cheema, ['station' => 'CHEEMA FUEL STATION']), ['vehicle_id' => $van, 'odo_meter_reading' => '9191919', 'added_date' => '2025-12-01 10:00:00']);
+
+    Livewire::test(EntryForm::class)->set('issueType', '2')->set('issueTo', 'Vehicles')->assertDontSee('PB10CHEEMA')
+        ->set('issueTo', 'Generators')->assertDontSee('ENG-CHEEMA');
+
+    Livewire::test(EntryForm::class)->set('stationId', $this->station)->set('issueType', '2')->set('fuelType', '2')->set('issueTo', 'Vehicles')
+        ->set('targetId', $van)->assertViewHas('lastOdometer', fn ($v) => $v === null)->assertDontSee('9,191,919')
+        ->set('quantity', '20')->set('meter', '5')->call('save')
+        ->assertHasErrors('targetId')->assertHasNoErrors('meter')->assertDontSee('9,191,919');
+    Livewire::test(EntryForm::class)->set('stationId', $this->station)->set('issueType', '2')->set('fuelType', '2')->set('issueTo', 'Generators')
+        ->set('targetId', $gen)->set('quantity', '20')->call('save')->assertHasErrors('targetId');
+
+    expect(DB::table('issue_fuel')->where('vehicle_id', $van)->count())->toBe(1);
+});
+
+it('offers every academy to admins, with or without an entry\'s own vehicle kept', function () {
+    $van = Legacy::vehicle(['rc_number' => 'PB10CHEEMA', 'status' => 1, 'academy_id' => Legacy::academyNamed('Cheema')]);
+    $query = app(FuelQuery::class);
+
+    expect(array_keys($query->vehicleOptions(null)))->toContain($this->bus, $van)
+        ->and(array_keys($query->vehicleOptions(null, $van)))->toContain($this->bus, $van)
+        ->and(array_keys($query->vehicleOptions([$this->baru], $van)))->toContain($this->bus, $van)
+        ->and(array_keys($query->vehicleOptions([$this->baru])))->toBe([$this->bus])
+        ->and($query->vehicleOptions([]))->toBe([]);
+});
+
+it('still edits an older entry made for another academy\'s vehicle, keeping that vehicle', function () {
+    fuelSignIn(['update_issue_fuel'], [$this->baru]);
+    $van = Legacy::vehicle(['rc_number' => 'PB10CHEEMA', 'status' => 1, 'academy_id' => Legacy::academyNamed('Cheema')]);
+    $entry = Legacy::fuelEntry($this->station, ['vehicle_id' => $van, 'odo_meter_reading' => '5000', 'qty_issue' => '20', 'added_date' => '2025-12-01 10:00:00']);
+
+    Livewire::test(EntryForm::class, ['entry' => $entry])->assertSee('PB10CHEEMA')->set('quantity', '21')->call('save')->assertHasNoErrors();
+    expect(DB::table('issue_fuel')->where('issue_id', $entry)->value('qty_issue'))->toBe('21');
 });

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Telecalling;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Telecalling\CallQuery;
 use App\Rules\StorableText;
 use App\Services\Telecalling\CallAccess;
@@ -21,6 +22,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class CallForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     public const SAVE_LIMIT = 30;
 
     #[Locked]
@@ -57,17 +60,21 @@ class CallForm extends Component
 
     public string $remarks = '';
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->callId === null ? 'add_telecalling' : 'update_telecalling');
+    }
+
     public function mount(CallQuery $query, CallAccess $access, ?int $call = null): void
     {
+        $this->callId = $call;
+        $this->authorizeAccess();
         if ($call === null) {
-            Gate::authorize('menu', 'add_telecalling');
-
             return;
         }
 
-        Gate::authorize('menu', 'update_telecalling');
         $row = $query->find($call, $access->academies(auth()->user()), 0) ?? abort(404);
-        $this->callId = $call;
         $this->callerName = trim((string) $row->caller_name);
         $this->callerNo = trim((string) $row->caller_no);
         $this->callNature = (string) $row->call_nature;

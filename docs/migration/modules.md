@@ -299,6 +299,7 @@ Parity checklist for the side-by-side review:
 - **Hard-coded staff IDs:** 1 (`Inventory.php:628`)
 - **Size:** 67 KB / 1877 LOC
 - **Notes / legacy bugs:** writes to `table_test`, which looks like leftover debugging.
+- **Status:** ported to Laravel (`/assets`, 2026-11-26); the sidebar opens Laravel. User: shifting is a real transfer (the receiving academy gets the stock, both lines linked in `lv_asset_transfers`), no stock below zero, delete a stock row only while nothing moved (types, units, assets only when unused), a stock summary per academy (printable) and a working CSV import with a preview (CI3's import saved nothing). Every stock page, CSV and the import are limited to the staff member's academies. CI3's stock CSV did not finish on the real data (two unindexed subqueries per row); Laravel's works it out in PHP. Not ported: `data_mining`, `excel_data`, the zone filter (commented out in CI3). No Home figure (not chosen). Parity: `php artisan migration:compare assets`; review: `docs/migration/parity/assets.md`.
 
 ### 23. Generator Management
 - **Controllers:** `GeneratorController`
@@ -308,6 +309,7 @@ Parity checklist for the side-by-side review:
 - **Hard-coded staff IDs:** 1 (`GeneratorController.php:206`, `:327`)
 - **Size:** 71 KB / 1782 LOC
 - **Notes / legacy bugs:** the `menu` table names the controller `generator`; it works only because of the explicit routes.
+- **Status:** ported to Laravel (`/generators`, 2026-11-26); the sidebar opens Laravel. User: approval in two steps in order (inspector, then maintenance approves or rejects with remarks; who and when in `lv_generator_bill_approvals`), bill lines as quantity + amount with the rate and totals worked out on the server, a bill editable until the inspector approves, a generator page with its bills, spend this financial year and meter readings. Every page, the CSV and the report are limited to the staff member's academies. Ids for the six generator tables (no AUTO_INCREMENT locally) come from `LegacyIds::transaction()` / `next()`. Not ported: `change_status`, `approved_by_audit` (never set). No Home figure (not chosen). Parity: `php artisan migration:compare generators`; review: `docs/migration/parity/generators.md`.
 
 ### 24. Seat Control (Academy Vehicle/Conductor/Driver Seat Control)
 - **Controllers:** `Vehicleseatcontrol`
@@ -315,6 +317,7 @@ Parity checklist for the side-by-side review:
 - **Hard-coded staff IDs:** 1 (`Vehicleseatcontrol.php:55`, `:82`, `:316`, `:343`, `:577`, `:604`, `:1045`)
 - **Size:** 44 KB / 1121 LOC
 - **Notes / legacy bugs:** the counts are also written by `Conductor` and `Driver`; port together or keep the write logic identical.
+- **Status:** ported to Laravel (`/seats`, 2026-11-27); the sidebar opens Laravel. User: count pages show real counts worked out when opened (active, approved trust and contract vehicles and their seats; active, approved conductors and drivers) against each limit, over-limit flagged — CI3's stored count tables are wrong for most academies and are not shown (other CI3 code still writes them, so nothing changes for it); the approve switch kept for admins; the per-vehicle maximum drivers / conductors page ported (saved by POST). No extras. Limits, lists and counts are limited to the staff member's academies. Not ported: `calculate_*` and `insert_max_vehicle_seat` (their inserts were commented out). Parity: `php artisan migration:compare seats`; review: `docs/migration/parity/seats.md`.
 
 ### 25. Battery Management
 - **Controllers:** `Battery`

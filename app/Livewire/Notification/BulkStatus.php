@@ -36,7 +36,7 @@ class BulkStatus extends Component
     public function tick(BulkMessages $bulk): void
     {
         $this->authorizeAdmin();
-        $r = $bulk->tick($this->batchId);
+        $r = $bulk->tick($this->batchId, BulkMessages::WEB_TICK_SECONDS);
         $this->note = $r['waiting'] ? 'waiting' : ($r['busy'] ? 'busy' : ($r['unreachable'] ? 'unreachable' : ''));
     }
 

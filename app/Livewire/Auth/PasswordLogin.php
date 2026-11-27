@@ -74,11 +74,19 @@ class PasswordLogin extends Component
             return null;
         }
 
-        // Per account name (5 per 10 minutes) and per address (30 per 10 minutes); hit first, then check.
-        $accountKey = self::accountKey($identifier); // per account from every address (hardening H4)
+        // Per account (5 per 10 minutes, from every address: hardening H4) and per address (30 per 10 minutes); hit
+        // first, then check. The account is the staff id the name resolves to, so the username, email and employee id
+        // of one member, and spellings MySQL treats as equal ("Rájesh" = "rajesh"), share one count. Names that match
+        // nobody are counted by the name itself.
+        $ids = $signIn->accountIds($identifier);
+        $accountKeys = $ids === [] ? [self::accountKey($identifier)] : array_map(self::staffKey(...), $ids);
         $ipKey = 'pwd-login-ip:'.request()->ip();
-        if (RateLimiter::hit($accountKey, 600) > 5 || RateLimiter::hit($ipKey, 600) > 30) {
-            $wait = max(RateLimiter::availableIn($accountKey), RateLimiter::availableIn($ipKey));
+        $over = false;
+        foreach ($accountKeys as $key) {
+            $over = RateLimiter::hit($key, 600) > 5 || $over;
+        }
+        if (RateLimiter::hit($ipKey, 600) > 30 || $over) {
+            $wait = max(RateLimiter::availableIn($ipKey), ...array_map(RateLimiter::availableIn(...), $accountKeys));
             $this->error = 'Too many attempts. Try again in '.$wait.' seconds.';
             $this->reset('password');
 
@@ -95,7 +103,7 @@ class PasswordLogin extends Component
             return null;
         }
 
-        RateLimiter::clear($accountKey);
+        RateLimiter::clear(self::staffKey((int) $staff->getAuthIdentifier()));
         session()->forget(self::UNLOCKED);
         Auth::guard('web')->login($staff);
         session()->regenerate();
@@ -108,10 +116,16 @@ class PasswordLogin extends Component
         return (int) session(self::UNLOCKED, 0) > now()->timestamp;
     }
 
-    /** The per-account limiter's key: the account name alone, so guesses spread over several addresses still count. */
+    /** The per-account limiter's key for a name that matches no active staff: the name alone. */
     public static function accountKey(string $identifier): string
     {
         return 'pwd-login:'.sha1(mb_strtolower(trim($identifier)));
+    }
+
+    /** The per-account limiter's key for a staff member, whichever of their names was typed. */
+    public static function staffKey(int $staffId): string
+    {
+        return 'pwd-login:staff:'.$staffId;
     }
 
     public function render()

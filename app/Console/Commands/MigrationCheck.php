@@ -45,6 +45,9 @@ class MigrationCheck extends Command
         'issuenotice',
         'installments', 'installment_reasons', 'installments_log', 'agency', 'agency_advance_deduction', 'staff_advance_deduction',
         'salary_sheet_summary', 'submit_diesel_bill',
+        'asset_type', 'asset_unit', 'asset', 'asset_inventory', 'asset_inventory_history',
+        'generators', 'generator_log', 'generator_bill', 'generator_kva', 'generator_manufacturers', 'zones', 'work_type', 'sub_work_type',
+        'academy_vehicle_seat_max_count', 'academy_conductor_seat_max_count', 'academy_driver_seat_max_count', 'vehicle_driver_max_count', 'vehicle_conductor_max_count',
     ];
 
     /** Tables of the GPS (Traccar) database that Map Management reads; compared with its *_test copy. */
@@ -247,6 +250,36 @@ class MigrationCheck extends Command
         }
         if ($id = DB::table('installments')->where('status', 1)->where('approve', 0)->max('id')) {
             $paths[] = "/advances/{$id}/edit";
+        }
+        array_push($paths, '/assets', '/assets/create', '/assets/receive', '/assets/import', '/assets/summary', '/assets/items', '/assets/items/create',
+            '/assets/types', '/assets/types/create', '/assets/units', '/assets/units/create');
+        if ($id = DB::table('asset_inventory')->where('status', 1)->max('asset_inventory_id')) {
+            $academy = (int) DB::table('asset_inventory')->where('asset_inventory_id', $id)->value('academy_id');
+            array_push($paths, "/assets/{$id}", "/assets/{$id}/edit", "/assets?academy={$academy}", "/assets/summary?academy={$academy}", "/assets/summary/{$academy}/print");
+        }
+        foreach (['items' => ['asset', 'asset_id'], 'types' => ['asset_type', 'asset_type_id'], 'units' => ['asset_unit', 'asset_unit_id']] as $path => [$table, $key]) {
+            if ($id = DB::table($table)->max($key)) {
+                $paths[] = "/assets/{$path}/{$id}/edit";
+            }
+        }
+        array_push($paths, '/generators', '/generators/create', '/generators/bills', '/generators/bills/create', '/generators/bills/report',
+            '/generators/bills?approval=waiting_maintenance');
+        if ($id = DB::table('generators')->where('status', 1)->max('id')) {
+            array_push($paths, "/generators/{$id}", "/generators/{$id}/edit");
+        }
+        if ($id = DB::table('generator_bill')->where('status', 1)->max('id')) {
+            $paths[] = "/generators/bills/{$id}";
+        }
+        if ($id = DB::table('generator_bill')->where('status', 1)->where('approved_by_inspactor', '!=', 1)->where('approved_by_maintenance', '!=', 1)->max('id')) {
+            $paths[] = "/generators/bills/{$id}/edit";
+        }
+        array_push($paths, '/seats/vehicle-maximums');
+        foreach (['vehicle' => 'vehicles', 'conductor' => 'conductors', 'driver' => 'drivers'] as $kind => $path) {
+            array_push($paths, "/seats/{$path}", "/seats/{$path}/create", "/seats/{$path}/counts");
+            $k = \App\Queries\Seats\SeatQuery::KINDS[$kind];
+            if ($id = DB::table($k['table'])->max($k['key'])) {
+                $paths[] = "/seats/{$path}/{$id}/edit";
+            }
         }
         array_push($paths, '/agencies', '/agencies/create', '/agencies?approval=0');
         if ($id = DB::table('agency')->max('agency_id')) {

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Material;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Material\MaterialQuery;
 use App\Services\Material\InUseException;
 use App\Services\Material\MaterialCatalog;
@@ -17,6 +18,8 @@ use Livewire\WithPagination;
 #[Layout('layouts.app')]
 class CatalogList extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithPagination;
 
     #[Locked]
@@ -42,10 +45,16 @@ class CatalogList extends Component
     #[Locked]
     public ?bool $pendingActivate = null;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', Kinds::get($this->kind)['list']);
+    }
+
     public function mount(string $kind): void
     {
         $this->kind = $kind;
-        Gate::authorize('menu', Kinds::get($kind)['list']);
+        $this->authorizeAccess();
     }
 
     public function updated(string $property): void

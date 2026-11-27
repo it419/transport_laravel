@@ -240,6 +240,58 @@ Route::middleware(['auth', RecordModuleVisit::class])->group(function () {
         Route::livewire('/{advance}', App\Livewire\Installments\AdvanceShow::class)->whereNumber('advance')->name('show');
     });
 
+    // Asset Management (ported from CI3 Inventory, docs/superpowers/plans/2026-11-26-assets.md)
+    Route::prefix('assets')->name('assets.')->group(function () {
+        foreach (['type' => ['types', 'types'], 'unit' => ['units', 'units'], 'asset' => ['items', 'items']] as $kind => [$path, $name]) {
+            Route::livewire("/{$path}", App\Livewire\Assets\CatalogList::class)->defaults('kind', $kind)->name("{$name}.index");
+            Route::livewire("/{$path}/create", App\Livewire\Assets\CatalogForm::class)->defaults('kind', $kind)->name("{$name}.create");
+            Route::livewire("/{$path}/{id}/edit", App\Livewire\Assets\CatalogForm::class)->defaults('kind', $kind)->whereNumber('id')->name("{$name}.edit");
+        }
+        Route::get('/items/export.csv', [App\Http\Controllers\Assets\ExportCsv::class, 'assets'])->name('items.export');
+        Route::livewire('/', App\Livewire\Assets\StockList::class)->name('index');
+        Route::livewire('/create', App\Livewire\Assets\StockForm::class)->name('create');
+        Route::livewire('/receive', App\Livewire\Assets\ReceivePage::class)->name('receive');
+        Route::livewire('/import', App\Livewire\Assets\ImportPage::class)->name('import');
+        Route::get('/import/template.csv', [App\Http\Controllers\Assets\ExportCsv::class, 'template'])->name('import.template');
+        Route::livewire('/summary', App\Livewire\Assets\SummaryPage::class)->name('summary');
+        Route::get('/summary/{academy}/print', App\Http\Controllers\Assets\PrintSummary::class)->whereNumber('academy')->name('summary.print');
+        Route::get('/export.csv', [App\Http\Controllers\Assets\ExportCsv::class, 'stock'])->name('export');
+        Route::get('/history.csv', [App\Http\Controllers\Assets\ExportCsv::class, 'history'])->name('history.export');
+        Route::livewire('/{stock}/edit', App\Livewire\Assets\StockForm::class)->whereNumber('stock')->name('edit');
+        Route::livewire('/{stock}', App\Livewire\Assets\StockShow::class)->whereNumber('stock')->name('show');
+    });
+
+    // Seat Control (ported from CI3 Vehicleseatcontrol, docs/superpowers/plans/2026-11-27-seat-control.md)
+    Route::prefix('seats')->name('seats.')->group(function () {
+        Route::livewire('/vehicle-maximums', App\Livewire\Seats\VehicleMaximumsPage::class)->name('maximums');
+        foreach (['vehicle' => 'vehicles', 'conductor' => 'conductors', 'driver' => 'drivers'] as $kind => $path) {
+            Route::livewire("/{$path}", App\Livewire\Seats\LimitList::class)->defaults('kind', $kind)->name("{$kind}.index");
+            Route::livewire("/{$path}/create", App\Livewire\Seats\LimitForm::class)->defaults('kind', $kind)->name("{$kind}.create");
+            Route::livewire("/{$path}/counts", App\Livewire\Seats\CountPage::class)->defaults('kind', $kind)->name("{$kind}.counts");
+            Route::livewire("/{$path}/{id}/edit", App\Livewire\Seats\LimitForm::class)->defaults('kind', $kind)->whereNumber('id')->name("{$kind}.edit");
+        }
+    });
+
+    // Generator Management (ported from CI3 GeneratorController, docs/superpowers/plans/2026-11-26-generators.md)
+    Route::prefix('generators')->name('generators.')->group(function () {
+        Route::prefix('bills')->name('bills.')->group(function () {
+            Route::livewire('/', App\Livewire\Generators\BillList::class)->name('index');
+            Route::livewire('/create', App\Livewire\Generators\BillForm::class)->name('create');
+            Route::get('/export.csv', [App\Http\Controllers\Generators\BillExports::class, 'csv'])->name('export');
+            Route::get('/report', [App\Http\Controllers\Generators\BillExports::class, 'report'])->name('report');
+            Route::livewire('/{bill}/edit', App\Livewire\Generators\BillForm::class)->whereNumber('bill')->name('edit');
+            Route::get('/{bill}/documents/{kind}', [App\Http\Controllers\Generators\ShowDocument::class, 'bill'])->whereNumber('bill')
+                ->whereIn('kind', App\Services\Generators\GeneratorBills::FILES)->name('document');
+            Route::livewire('/{bill}', App\Livewire\Generators\BillShow::class)->whereNumber('bill')->name('show');
+        });
+        Route::livewire('/', App\Livewire\Generators\GeneratorList::class)->name('index');
+        Route::livewire('/create', App\Livewire\Generators\GeneratorForm::class)->name('create');
+        Route::livewire('/{generator}/edit', App\Livewire\Generators\GeneratorForm::class)->whereNumber('generator')->name('edit');
+        Route::get('/{generator}/documents/{kind}', [App\Http\Controllers\Generators\ShowDocument::class, 'generator'])->whereNumber('generator')
+            ->whereIn('kind', App\Services\Generators\Generators::FILES)->name('document');
+        Route::livewire('/{generator}', App\Livewire\Generators\GeneratorShow::class)->whereNumber('generator')->name('show');
+    });
+
     // Agency Management (ported from CI3 Agency, docs/superpowers/plans/2026-11-25-agency-management.md)
     Route::prefix('agencies')->name('agency.')->group(function () {
         Route::livewire('/', App\Livewire\Agency\AgencyList::class)->name('index');

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Installments;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Rules\StorableText;
 use App\Services\Installments\AdvanceRefused;
 use App\Services\Installments\Reasons;
@@ -17,6 +18,8 @@ use Livewire\Component;
 #[Title('Advance reasons')]
 class ReasonList extends Component
 {
+    use ReauthorizesOnUpdate;
+
     public string $type = '';
 
     public string $reason = '';
@@ -24,9 +27,15 @@ class ReasonList extends Component
     #[Locked]
     public ?int $pendingId = null;
 
-    public function mount(): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         AdvanceAccess::authorize('edit_installments');
+    }
+
+    public function mount(): void
+    {
+        $this->authorizeAccess();
     }
 
     public function add(Reasons $reasons): void

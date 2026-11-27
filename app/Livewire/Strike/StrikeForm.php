@@ -3,6 +3,7 @@
 namespace App\Livewire\Strike;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Strike\StrikeSettlementQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -26,6 +27,8 @@ use Livewire\WithFileUploads;
 #[Layout('layouts.app')]
 class StrikeForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     #[Locked]
@@ -49,9 +52,15 @@ class StrikeForm extends Component
     /** @var TemporaryUploadedFile|null */
     public $document = null;
 
-    public function mount(?int $settlement = null)
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', 'add_strike_settlement');
+    }
+
+    public function mount(?int $settlement = null)
+    {
+        $this->authorizeAccess();
         $this->incidentDate = now()->toDateString(); // CI3 default
 
         if ($settlement === null) {

@@ -3,6 +3,7 @@
 namespace App\Livewire\Parking;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Parking\ParkingLocationQuery;
 use App\Services\Parking\InUseException;
 use App\Services\Parking\ParkingLocations;
@@ -25,6 +26,8 @@ use Livewire\WithPagination;
 #[Title('Parking locations')]
 class LocationList extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithPagination;
 
     /** CI3's menu group "Vehicle Parking". */
@@ -50,9 +53,15 @@ class LocationList extends Component
     #[Locked]
     public int $blockedByOthers = 0;
 
-    public function mount(): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', ['parking_location', self::GROUP]);
+    }
+
+    public function mount(): void
+    {
+        $this->authorizeAccess();
     }
 
     public function updated(string $property): void

@@ -200,7 +200,7 @@ class RouteShow extends Component
             'choices' => $choices,
             'free' => array_filter($choices, fn ($label) => ! str_contains($label, ' (on ')),
             'history' => $query->history($this->routeId),
-            'documentHere' => $row->route_document && $uploads->path(RouteRecords::DOCUMENTS, $row->route_document) !== null,
+            'documentHere' => $row->route_document && $uploads->isStored(RouteRecords::DOCUMENTS, $row->route_document),
             'isAdmin' => auth()->user()->legacyRole() === 'admin',
         ])->title(trim((string) $row->route_name));
     }

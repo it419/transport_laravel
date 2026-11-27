@@ -3,6 +3,7 @@
 namespace App\Livewire\Parking;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Parking\LastParkingQuery;
 use App\Queries\Parking\ParkingAssignmentQuery;
 use App\Queries\Parking\ParkingLocationQuery;
@@ -19,14 +20,22 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class ReportShow extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public int $reportId;
 
     public string $remarks = '';
 
-    public function mount(LastParkingQuery $query, int $report): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', ['last_parking_view', LocationList::GROUP]);
+    }
+
+    public function mount(LastParkingQuery $query, int $report): void
+    {
+        $this->authorizeAccess();
         $row = $query->find($report, StaffAcademies::of(auth()->user())) ?? abort(404);
         $this->reportId = $row->park_id;
         $this->remarks = (string) ($row->remarks ?? '');

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Task;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Services\Task\TaskAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,6 +20,8 @@ use Livewire\Component;
 #[Title('Task types')]
 class TaskTypeList extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $editingId = null;
 
@@ -33,9 +36,15 @@ class TaskTypeList extends Component
 
     public string $expiryPoint = '';
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        $this->authorizeTypes(app(TaskAccess::class));
+    }
+
     public function mount(TaskAccess $access): void
     {
-        $this->authorizeTypes($access);
+        $this->authorizeAccess();
     }
 
     private function authorizeTypes(TaskAccess $access): void

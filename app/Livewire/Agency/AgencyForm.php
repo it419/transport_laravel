@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Agency;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Agency\AgencyQuery;
 use App\Rules\StorableText;
 use App\Services\Agency\Agencies;
@@ -23,6 +24,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class AgencyForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     public const PAN = '/^[A-Z]{5}[0-9]{4}[A-Z]$/';
 
     /** A GSTIN (state, PAN, entity, Z, check), or "NA" for an agency without GST. */
@@ -78,16 +81,24 @@ class AgencyForm extends Component
         return AgencyList::allows('add_agency') || AgencyList::allows('edit_agency');
     }
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        if ($this->agencyId === null) {
+            Gate::authorize('menu', ['add_agency', AgencyList::GROUP]);
+        } else {
+            abort_unless(self::mayEdit(), 403);
+        }
+    }
+
     public function mount(AgencyQuery $query, ?int $agency = null): void
     {
+        $this->agencyId = $agency;
+        $this->authorizeAccess();
         if ($agency === null) {
-            Gate::authorize('menu', ['add_agency', AgencyList::GROUP]);
-
             return;
         }
-        abort_unless(self::mayEdit(), 403);
         $row = $query->find($agency) ?? abort(404);
-        $this->agencyId = $agency;
         foreach (self::MAP as $property => $column) {
             $this->{$property} = $property === 'typeId' ? ((int) $row->{$column} ?: null) : (string) $row->{$column};
             $this->original[$property] = $this->{$property};

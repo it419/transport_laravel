@@ -181,6 +181,35 @@ it('accepts only the newest OTP once a new one is sent', function () {
         ->and(app(OtpLogin::class)->verify('9876500015', $new)?->staff_id)->toBe($id);
 });
 
+it('keeps the code sent to one browser working when another browser asks for one (security review S3)', function () {
+    $id = Legacy::staff(['mobile_number' => '9876500018']);
+    $otp = sendAndCapture('9876500018');
+    $victim = session(OtpLogin::SESSION_KEY);
+
+    session()->forget(OtpLogin::SESSION_KEY); // someone else, in another browser, submits the same number
+    sendAndCapture('9876500018');
+
+    session()->put(OtpLogin::SESSION_KEY, $victim);
+    expect(app(OtpLogin::class)->verify('9876500018', $otp)?->staff_id)->toBe($id);
+});
+
+it('never lets wrong codes typed in another browser burn the code (security review S3)', function () {
+    $id = Legacy::staff(['mobile_number' => '9876500019']);
+    $otp = sendAndCapture('9876500019');
+    $victim = session(OtpLogin::SESSION_KEY);
+    $wrong = $otp === '999999' ? '999998' : (string) ((int) $otp + 1);
+
+    session()->forget(OtpLogin::SESSION_KEY);
+    foreach (range(1, 5) as $i) {
+        expect(app(OtpLogin::class)->verify('9876500019', $wrong))->toBeNull();
+    }
+    expect(app(OtpLogin::class)->verify('9876500019', $otp))->toBeNull(); // not even the right code: it belongs to the other browser
+
+    session()->put(OtpLogin::SESSION_KEY, $victim);
+    expect(app(OtpLogin::class)->verify('9876500019', $otp)?->staff_id)->toBe($id)
+        ->and(DB::connection('laravel')->table('login_otps')->where('staff_id', $id)->value('attempts'))->toBe(1);
+});
+
 it('does not log in an inactive staff member even with a valid code', function () {
     $id = Legacy::staff(['mobile_number' => '9876500016']);
     $otp = sendAndCapture('9876500016');

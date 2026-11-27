@@ -105,6 +105,9 @@
                 <x-ui.field label="Academy" for="academy">
                     <x-ui.select id="academy" placeholder="Choose an academy" :options="['1' => 'Baru Sahib', '2' => 'Rajgarh']" />
                 </x-ui.field>
+                <x-ui.field label="Stoppage (type to search)" for="stopSearch" hint="For lists too long for a select: one page of matches from the server">
+                    <x-ui.search-select id="stopSearch" search="stopSearch" choose="chooseStop" :chosen="$stopChosen" :results="$stops" placeholder="Type a stoppage name" />
+                </x-ui.field>
                 <x-ui.field label="Insurance valid up to" for="ins">
                     <x-ui.input id="ins" type="date" />
                 </x-ui.field>

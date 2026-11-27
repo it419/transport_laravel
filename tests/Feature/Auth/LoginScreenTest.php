@@ -62,6 +62,52 @@ it('limits sends per address across numbers, and per number across addresses (ha
     Http::assertNothingSent();
 });
 
+it('lets a device that signed in with the number before ask for codes while others flood it (security review S3)', function () {
+    Legacy::staff(['mobile_number' => '9876577777']);
+    foreach (range(1, 15) as $i) {
+        RateLimiter::hit('otp-send-number:'.sha1('9876577777'), 3600); // someone else used up the number's hour and day
+        RateLimiter::hit('otp-send-number-day:'.sha1('9876577777'), 86400);
+    }
+
+    Livewire::test(Login::class)->set('phone', '9876577777')->call('sendOtp')->assertSee('Too many OTP requests');
+    Livewire::withCookie(Login::DEVICE_COOKIE, Login::deviceToken('9876577777'))->test(Login::class)
+        ->set('phone', '9876577777')->call('sendOtp')->assertDontSee('Too many OTP requests');
+    Livewire::withCookie(Login::DEVICE_COOKIE, Login::deviceToken('9876500000'))->test(Login::class) // another number's device
+        ->set('phone', '9876577777')->call('sendOtp')->assertSee('Too many OTP requests');
+
+    Http::assertSentCount(1);
+});
+
+it('remembers the device after a sign-in, for that number only', function () {
+    $id = Legacy::staff(['mobile_number' => '9876522223']);
+    Otp::issue($id, '482913');
+
+    Livewire::test(Login::class)->set('phone', '9876522223')->set('otp', '482913')->call('verify')->assertRedirect(route('home'));
+
+    expect(\Illuminate\Support\Facades\Cookie::queued(Login::DEVICE_COOKIE)?->getValue())->toBe(Login::deviceToken('9876522223'))
+        ->and(Login::deviceToken('9876522223'))->not->toBe(Login::deviceToken('9876522224'));
+});
+
+it('limits one number to 15 sends a day from devices it never signed in on (security review S16)', function () {
+    Legacy::staff(['mobile_number' => '9876577778']);
+    foreach (range(1, 15) as $i) {
+        RateLimiter::hit('otp-send-number-day:'.sha1('9876577778'), 86400);
+    }
+
+    Livewire::test(Login::class)->set('phone', '9876577778')->call('sendOtp')->assertSee('Too many OTP requests');
+    Http::assertNothingSent();
+});
+
+it('answers a send in the same time whether or not the number is staff (security review S7)', function () {
+    config(['login.otp_send_min_ms' => 1500]);
+    \Illuminate\Support\Sleep::fake();
+
+    Livewire::test(Login::class)->set('phone', '9000000001')->call('sendOtp'); // nobody's number: no WhatsApp call
+
+    \Illuminate\Support\Sleep::assertSleptTimes(1);
+    \Illuminate\Support\Sleep::assertSlept(fn ($d) => $d->totalMilliseconds > 1000 && $d->totalMilliseconds <= 1500);
+});
+
 it('does not let wrong codes from another address lock a staff member out (hardening H3)', function () {
     $id = Legacy::staff(['mobile_number' => '9876588888']);
     Otp::issue($id, '482913');

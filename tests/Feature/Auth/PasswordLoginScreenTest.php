@@ -123,12 +123,55 @@ it('locks the account name after 5 wrong attempts', function () {
 });
 
 it('counts wrong passwords per account from every address (hardening H4)', function () {
-    expect(PasswordLogin::accountKey(' Pargat '))->toBe('pwd-login:'.sha1('pargat'));
-    Legacy::staff(['username' => 'pargat', 'password' => md5('s3cret!')]);
+    $id = Legacy::staff(['username' => 'pargat', 'password' => md5('s3cret!')]);
+    expect(PasswordLogin::staffKey($id))->toBe('pwd-login:staff:'.$id);
     foreach (range(1, 5) as $i) {
-        RateLimiter::hit(PasswordLogin::accountKey('pargat'), 600); // five wrong tries from other addresses
+        RateLimiter::hit(PasswordLogin::staffKey($id), 600); // five wrong tries from other addresses
     }
 
     unlockedScreen()->set('identifier', 'pargat')->set('password', 's3cret!')->call('login')->assertSee('Too many attempts');
     expect(auth()->check())->toBeFalse();
+});
+
+it('counts names nobody has by the name itself', function () {
+    expect(PasswordLogin::accountKey(' Nobody '))->toBe('pwd-login:'.sha1('nobody'));
+    $screen = unlockedScreen()->set('identifier', 'nobody');
+    foreach (range(1, 5) as $i) {
+        $screen->set('password', 'wrong')->call('login');
+    }
+
+    $screen->set('password', 'wrong')->call('login')->assertSee('Too many attempts');
+});
+
+it('counts accent and case variants of a name against the same account (MySQL matches them to one row)', function () {
+    Legacy::staff(['username' => 'rajesh', 'password' => md5('s3cret!')]);
+    $screen = unlockedScreen();
+    foreach (['rájesh', 'ràjesh', 'râjesh', 'rajésh', 'RAJESH'] as $variant) {
+        $screen->set('identifier', $variant)->set('password', 'wrong')->call('login');
+    }
+
+    $screen->set('identifier', 'rajesh')->set('password', 's3cret!')->call('login')->assertSee('Too many attempts');
+    expect(auth()->check())->toBeFalse();
+});
+
+it('counts the username, email and employee id of one account together', function () {
+    Legacy::staff(['username' => 'pargat', 'email_id' => 'pargat@example.org', 'employee_id' => 'EMP77', 'password' => md5('s3cret!')]);
+    $screen = unlockedScreen();
+    foreach (['pargat', 'pargat', 'pargat@example.org', 'pargat@example.org', 'EMP77'] as $name) {
+        $screen->set('identifier', $name)->set('password', 'wrong')->call('login');
+    }
+
+    $screen->set('identifier', 'EMP77')->set('password', 's3cret!')->call('login')->assertSee('Too many attempts');
+    expect(auth()->check())->toBeFalse();
+});
+
+it('clears the account limit after a successful sign-in, whichever name was used', function () {
+    $id = Legacy::staff(['username' => 'pargat', 'email_id' => 'pargat@example.org', 'password' => md5('s3cret!')]);
+    $screen = unlockedScreen();
+    foreach (range(1, 4) as $i) {
+        $screen->set('identifier', 'pargat')->set('password', 'wrong')->call('login');
+    }
+
+    $screen->set('identifier', 'pargat@example.org')->set('password', 's3cret!')->call('login')->assertRedirect(route('home'));
+    expect(RateLimiter::attempts(PasswordLogin::staffKey($id)))->toBe(0);
 });

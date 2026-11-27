@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Software;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Rules\StorableText;
 use App\Services\Software\BrokerCatalog;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class BrokerForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $id = null;
 
@@ -23,9 +26,16 @@ class BrokerForm extends Component
 
     public string $email = '';
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->id === null ? 'add_broker' : 'update_broker');
+    }
+
     public function mount(?int $id = null): void
     {
-        Gate::authorize('menu', $id === null ? 'add_broker' : 'update_broker');
+        $this->id = $id;
+        $this->authorizeAccess();
         if ($id !== null) {
             $row = DB::table('brokers')->where('broker_id', $id)->where('status', 1)->first() ?? abort(404);
             $this->id = $id;

@@ -13,7 +13,7 @@ beforeEach(function () {
     $this->zone = Legacy::zone('Sirmaur');
     $this->station = Legacy::station($this->baru, ['zone_id' => $this->zone]);
     $this->other = Legacy::station($this->cheema, ['station' => 'CHEEMA PUMP']);
-    $this->bus = Legacy::vehicle(['rc_number' => 'HP71A1111', 'status' => 1, 'vehicle_approval_status' => 1]);
+    $this->bus = Legacy::vehicle(['rc_number' => 'HP71A1111', 'status' => 1, 'vehicle_approval_status' => 1, 'academy_id' => $this->baru]);
     $this->query = app(FuelQuery::class);
 });
 afterEach(fn () => Carbon::setTestNow());
@@ -98,8 +98,8 @@ it('offers active vehicles, generators, departments and the user\'s stations', f
     Legacy::generator($this->baru, 'ENG-OLD', status: 0);
     $dept = Legacy::fuelDepartment("Wooden Work Shop\r\n");
 
-    expect($this->query->vehicleOptions())->toBe([$this->bus => 'HP71A1111'])
-        ->and($this->query->generatorOptions())->toBe([$gen => 'ENG-77 (Baru Sahib)'])
+    expect($this->query->vehicleOptions(null))->toBe([$this->bus => 'HP71A1111'])
+        ->and($this->query->generatorOptions(null))->toBe([$gen => 'ENG-77 (Baru Sahib)'])
         ->and($this->query->departmentOptions())->toBe([$dept => 'Wooden Work Shop'])
         ->and($this->query->stationOptions([$this->baru]))->toBe([$this->station => 'BARU SAHIB FUEL STATION']);
 });

@@ -33,6 +33,32 @@ it('finds stored files by name, refusing names that could point elsewhere', func
     ['a..pdf', false],
 ]);
 
+it('remembers for display that a file is there, without asking the disk (S3) on every page (performance P9)', function () {
+    $this->disk->put('notices/1700000000.pdf', 'x');
+
+    expect($this->uploads->isStored('notices', '1700000000.pdf'))->toBeTrue();
+    $this->disk->delete('notices/1700000000.pdf'); // gone behind the app's back: still remembered for a while
+    expect($this->uploads->isStored('notices', '1700000000.pdf'))->toBeTrue()
+        ->and($this->uploads->path('notices', '1700000000.pdf'))->toBeNull(); // serving always asks the disk
+
+    $this->travel(61)->minutes();
+    expect($this->uploads->isStored('notices', '1700000000.pdf'))->toBeFalse();
+});
+
+it('remembers a missing file only briefly, and forgets what it knew when this app stores or deletes the file', function () {
+    expect($this->uploads->isStored('notices', '1794373200.pdf'))->toBeFalse();
+    $this->disk->put('notices/1794373200.pdf', 'x'); // put there by CI3
+    $this->travel(3)->minutes();
+    expect($this->uploads->isStored('notices', '1794373200.pdf'))->toBeTrue();
+
+    $this->uploads->delete('notices', '1794373200.pdf');
+    expect($this->uploads->isStored('notices', '1794373200.pdf'))->toBeFalse();
+
+    $stored = $this->uploads->store(Uploads::pdf('a.pdf'), 'notices');
+    expect($this->uploads->isStored('notices', $stored))->toBeTrue()
+        ->and($this->uploads->isStored('notices', '../../.env'))->toBeFalse();
+});
+
 it('never resolves separators or empty names', function (string $name) {
     expect($this->uploads->path('strikesettlement/document', $name))->toBeNull();
 })->with(['../../.env', 'x\\..\\..\\staff\\scan.pdf', 'a/b.pdf', '', '0']);

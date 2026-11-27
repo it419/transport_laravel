@@ -30,6 +30,19 @@ class UiKit extends Component
 
     public string $rc = '';
 
+    /** Sample for x-ui.search-select: typed text and the chosen sample stop. */
+    public string $stopSearch = '';
+
+    public ?int $stopId = null;
+
+    private const STOPS = ['Gurdwara Chowk', 'Bus Stand', 'Civil Hospital', 'Grain Market', 'Railway Crossing', 'Old Post Office', 'Water Tank', 'Primary School'];
+
+    public function chooseStop(int $id): void
+    {
+        $this->stopId = isset(self::STOPS[$id]) ? $id : null;
+        $this->stopSearch = '';
+    }
+
     private const ROWS = [
         ['number' => 'PB65-AB-1021', 'academy' => 'Baru Sahib', 'type' => 'Bus', 'seats' => 52, 'status' => 'On time'],
         ['number' => 'HP17-C-4410', 'academy' => 'Rajgarh', 'type' => 'Van', 'seats' => 14, 'status' => 'Late'],
@@ -75,6 +88,9 @@ class UiKit extends Component
             'query' => array_filter(['search' => $this->search, 'sort' => $this->sort, 'dir' => $this->dir]),
         ]);
 
-        return view('livewire.ui-kit', ['rows' => $paginator]);
+        $stops = collect(self::STOPS)->map(fn ($name, $id) => ['id' => $id, 'name' => $name, 'hint' => 'Sample'])
+            ->filter(fn ($s) => $this->stopSearch === '' || str_contains(strtolower($s['name']), strtolower(trim($this->stopSearch))))->values()->all();
+
+        return view('livewire.ui-kit', ['rows' => $paginator, 'stops' => $stops, 'stopChosen' => self::STOPS[$this->stopId] ?? null]);
     }
 }

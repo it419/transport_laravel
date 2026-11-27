@@ -3,6 +3,7 @@
 namespace App\Livewire\Parking;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Parking\ParkingAssignmentQuery;
 use App\Queries\Parking\ParkingScope;
 use App\Services\Parking\ParkingAssignments;
@@ -25,6 +26,8 @@ use Livewire\WithPagination;
 #[Title('Vehicle parking assignments')]
 class AssignmentList extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithPagination;
 
     public const PER_PAGE = 25;
@@ -35,9 +38,15 @@ class AssignmentList extends Component
     #[Locked]
     public ?int $pendingId = null;
 
-    public function mount(): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', ['vehicle_parking', LocationList::GROUP]);
+    }
+
+    public function mount(): void
+    {
+        $this->authorizeAccess();
     }
 
     public function updatedSearch(): void

@@ -197,7 +197,9 @@ final class TaskMessages
         foreach (app(TaskAccess::class)->inspectorsOf($staffId) as $inspectorId) {
             $recipients[$inspectorId] ??= $staffId;
         }
-        $people = DB::table('staff')->whereIn('staff_id', array_keys($recipients))->get()->keyBy('staff_id');
+        // Names and mobiles only: a staff row averages ~24 KB on the real data (P12).
+        $people = DB::table('staff')->whereIn('staff_id', array_keys($recipients))
+            ->get(['staff_id', 'first_name', 'last_name', 'mobile_number', 'alternate_mobile_number'])->keyBy('staff_id');
         $about = $people[$staffId] ?? null;
 
         foreach ($recipients as $to => $aboutId) {

@@ -3,6 +3,7 @@
 namespace App\Livewire\Documents;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Documents\DocumentQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -33,6 +34,8 @@ use Livewire\WithFileUploads;
 #[Title('Papers issued out')]
 class IssuedPage extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     #[Url(as: 'category')]
@@ -63,9 +66,15 @@ class IssuedPage extends Component
 
     public string $returnedOn = '';
 
-    public function mount(): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', ['document_log', DocumentPage::GROUP]);
+    }
+
+    public function mount(): void
+    {
+        $this->authorizeAccess();
         $this->issuedOn = $this->returnedOn = Carbon::today()->toDateString();
         $v = request()->integer('vehicle');
         $this->vehicleId = $v > 0 && app(DocumentQuery::class)->vehicleIn($v, $this->academies()) ? $v : null;

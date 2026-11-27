@@ -78,7 +78,7 @@ class NoticeShow extends Component
             'messages' => $query->messages($this->noticeId),
             'changes' => $query->changes($this->noticeId),
             'lastFailed' => $messages->lastFailed($this->noticeId),
-            'documentHere' => $uploads->path(Notices::DOCUMENTS, $n->notice_document) !== null,
+            'documentHere' => $uploads->isStored(Notices::DOCUMENTS, $n->notice_document),
             'canEdit' => Gate::allows('menu', 'update_issue_notice'),
             'canSend' => Gate::allows('menu', 'issue_notice'),
             'canDelete' => Gate::allows('menu', 'deactivate_issuenotice'),

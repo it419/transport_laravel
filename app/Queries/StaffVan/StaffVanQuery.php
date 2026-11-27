@@ -2,6 +2,7 @@
 
 namespace App\Queries\StaffVan;
 
+use App\Queries\AcademyRows;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -13,6 +14,9 @@ use Illuminate\Support\Facades\DB;
 final class StaffVanQuery
 {
     public const PER_PAGE = 25;
+
+    /** Stoppages the form's picker shows at a time. */
+    public const STOPPAGE_PAGE = 20;
 
     /** CI3's staff types (add_staffvan.php). */
     public const TYPES = ['teaching' => 'Teaching', 'non-teaching' => 'Non-Teaching'];
@@ -64,6 +68,35 @@ final class StaffVanQuery
         return DB::table('stoppage')
             ->when($allowed !== null, fn ($q) => $q->whereIn('academy_id', $allowed))
             ->orderBy('stoppage_name')->pluck('stoppage_name', 'stoppage_id')->map(fn ($n) => trim((string) $n))->all();
+    }
+
+    /**
+     * The form's stoppage picker: the same stoppages as stoppageChoices(), found by name, one page at a time, so the form
+     * never carries thousands of them (performance P11). Ordered by name; the academy helps tell same-named stops apart.
+     *
+     * @param  list<int>|null  $allowed
+     * @return list<array{id: int, name: string, academy: string}>
+     */
+    public function searchStoppages(string $term, ?array $allowed): array
+    {
+        if ($allowed === []) {
+            return [];
+        }
+        $term = trim($term);
+
+        return DB::table('stoppage as s')->leftJoinSub(AcademyRows::one(), 'a', 'a.academy_id', '=', 's.academy_id')
+            ->when($allowed !== null, fn ($q) => $q->whereIn('s.academy_id', $allowed))
+            ->when($term !== '', fn ($q) => $q->where('s.stoppage_name', 'like', '%'.addcslashes($term, '%_\\').'%'))
+            ->orderBy('s.stoppage_name')->orderBy('s.stoppage_id')->limit(self::STOPPAGE_PAGE)
+            ->get(['s.stoppage_id', 's.stoppage_name', 'a.academy'])
+            ->map(fn ($s) => ['id' => (int) $s->stoppage_id, 'name' => trim((string) $s->stoppage_name), 'academy' => trim((string) $s->academy)])->all();
+    }
+
+    /** Is this one of the stoppages the form offers (stoppageChoices), without loading them all? @param list<int>|null $allowed */
+    public function stoppageAllowed(int $stoppageId, ?array $allowed): bool
+    {
+        return $allowed !== [] && DB::table('stoppage')->where('stoppage_id', $stoppageId)
+            ->when($allowed !== null, fn ($q) => $q->whereIn('academy_id', $allowed))->exists();
     }
 
     /**

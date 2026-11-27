@@ -6,11 +6,12 @@
     <x-ui.with-aside>
         <x-ui.card>
             <form wire:submit="save" class="grid gap-5">
-                <x-ui.field label="Staff member" for="staffId" name="staffId" required>
+                <x-ui.field label="Staff member" :for="$editing ? 'staffId' : 'staffSearch'" name="staffId" required>
                     @if ($editing)
                         <x-ui.input id="staffId" :value="$staffName" readonly disabled />
                     @else
-                        <x-ui.select id="staffId" name="staffId" wire:model="staffId" placeholder="Choose a staff member" :options="$staffOptions" />
+                        <x-ui.search-select id="staffSearch" name="staffId" search="staffSearch" choose="chooseStaff"
+                            :chosen="$staffChosen" :results="$staffResults" placeholder="Type a name or employee ID" />
                     @endif
                 </x-ui.field>
 

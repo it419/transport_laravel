@@ -3,6 +3,7 @@
 namespace App\Livewire\RouteAssign;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\RouteAssign\RouteAssignQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -20,6 +21,8 @@ use Livewire\WithFileUploads;
 #[Layout('layouts.app')]
 class RouteForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     #[Locked]
@@ -43,9 +46,15 @@ class RouteForm extends Component
     /** @var TemporaryUploadedFile|null */
     public $document = null;
 
-    public function mount(RouteAssignQuery $query, ?int $route = null): void
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
     {
         Gate::authorize('menu', ['index', RouteList::GROUP]);
+    }
+
+    public function mount(RouteAssignQuery $query, ?int $route = null): void
+    {
+        $this->authorizeAccess();
         if ($route === null) {
             return;
         }

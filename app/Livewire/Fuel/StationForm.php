@@ -3,6 +3,7 @@
 namespace App\Livewire\Fuel;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Fuel\FuelQuery;
 use App\Rules\StorableText;
 use App\Services\Fuel\Stations;
@@ -16,6 +17,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class StationForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     public const NUMBER = '/^\d{1,9}(\.\d{1,3})?$/';
 
     #[Locked]
@@ -39,16 +42,20 @@ class StationForm extends Component
 
     public string $longitude = '';
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->stationId === null ? 'add_petrol_station' : 'update_petrol_station');
+    }
+
     public function mount(FuelQuery $query, ?int $station = null): void
     {
+        $this->stationId = $station;
+        $this->authorizeAccess();
         if ($station === null) {
-            Gate::authorize('menu', 'add_petrol_station');
-
             return;
         }
-        Gate::authorize('menu', 'update_petrol_station');
         $row = $query->findStation($station, StaffAcademies::of(auth()->user())) ?? abort(404);
-        $this->stationId = $station;
         $this->zoneId = (int) $row->zone_id ?: null;
         $this->academyId = (int) $row->academy_id ?: null;
         foreach (['station' => 'station', 'contactNo' => 'contact_no', 'capacity' => 'capacity', 'openingBal' => 'opening_bal', 'openingMeter' => 'opening_meter',

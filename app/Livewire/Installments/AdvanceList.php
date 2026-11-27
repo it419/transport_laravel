@@ -67,7 +67,7 @@ class AdvanceList extends Component
         return view('livewire.installments.advance-list', [
             'rows' => $rows,
             'about' => $query->describe($rows->items()),
-            'recovery' => collect($rows->items())->mapWithKeys(fn ($r) => [$r->id => $recovery->of($r)])->all(),
+            'recovery' => $recovery->ofMany($rows->items()),
             'staffChoices' => $inspector === null ? $query->staffFilter() : [],
             'vendorChoices' => $query->vendorChoices($inspector, approvedOnly: $inspector === null),
             'csv' => route('installments.export', $exports),

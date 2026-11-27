@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Hash;
  * Username/email/employee-id + password sign-in, ported from CI3 LoginModel::autheticate / ::login:
  * active staff only, any of the three identifiers, and staff.last_login updated on success.
  *
- * Deliberately NOT ported (spec §7): the hard-coded "access password" that unlocks CI3's password page.
+ * CI3's hard-coded "access password" in front of the page is kept as a gate, but only its hash is stored
+ * (.env PASSWORD_LOGIN_ACCESS_HASH, see App\Livewire\Auth\PasswordLogin).
  *
  * Passwords: CI3 keeps setting staff.password (unsalted md5). The first successful sign-in stores a bcrypt
  * hash in lv_staff_passwords; later sign-ins use that hash. If the md5 in staff has changed since (password
@@ -27,11 +28,7 @@ final class PasswordLogin
             return null;
         }
 
-        $candidates = DB::table('staff')
-            ->where('status', 1)
-            ->where(fn ($q) => $q->where('email_id', $identifier)->orWhere('username', $identifier)->orWhere('employee_id', $identifier))
-            ->orderBy('staff_id')
-            ->get(['staff_id', 'password']);
+        $candidates = self::matching($identifier)->get(['staff_id', 'password']);
 
         if ($candidates->isEmpty()) {
             self::sameWork($password);
@@ -48,6 +45,27 @@ final class PasswordLogin
         }
 
         return null;
+    }
+
+    /**
+     * The active staff a name signs in as, compared the way MySQL compares it (the staff columns ignore case and
+     * accents, so "rájesh" is "rajesh"). The rate limiter counts tries per staff id from this, not per typed text.
+     *
+     * @return list<int>
+     */
+    public function accountIds(string $identifier): array
+    {
+        $identifier = trim($identifier);
+
+        return $identifier === '' ? [] : self::matching($identifier)->pluck('staff_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    private static function matching(string $identifier): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('staff')
+            ->where('status', 1)
+            ->where(fn ($q) => $q->where('email_id', $identifier)->orWhere('username', $identifier)->orWhere('employee_id', $identifier))
+            ->orderBy('staff_id');
     }
 
     /**

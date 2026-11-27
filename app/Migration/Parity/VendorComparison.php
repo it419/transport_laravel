@@ -68,7 +68,7 @@ final class VendorComparison implements Comparison
         $offered = collect(DB::select('SELECT vehicle_id FROM vehicle WHERE vehicle_approval_status=1 AND vehicle_type=2'))
             ->map(fn ($r) => (int) $r->vehicle_id)->reject(fn ($id) => in_array($id, $taken, true))->sort()->values()->all();
         $sum('vehicles offered', DB::table('vendor')->where('vendor_approval_status', 1)->where(fn ($q) => $q->whereNull('assigned_vehicle')->orWhere('assigned_vehicle', ''))
-            ->limit(10)->pluck('vendor_id')->map(fn ($v) => [$offered, collect(array_keys($this->query->freeVehicles((int) $v)))->sort()->values()->all()]));
+            ->limit(10)->pluck('vendor_id')->map(fn ($v) => [$offered, collect(array_keys($this->query->freeVehicles((int) $v, null)))->sort()->values()->all()]));
 
         // The CSV, every column after Sr No, in CI3's order (no ORDER BY: the table's)
         $names = $this->query->names(DB::table('vendor')->get(['zone_id', 'academy_id']));

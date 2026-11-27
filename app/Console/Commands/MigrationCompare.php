@@ -6,6 +6,7 @@ use App\Migration\Parity\AgencyComparison;
 use App\Migration\Parity\Comparison;
 use App\Migration\Parity\DocumentsComparison;
 use App\Migration\Parity\FormatsListingComparison;
+use App\Migration\Parity\GeneratorsComparison;
 use App\Migration\Parity\FuelComparison;
 use App\Migration\Parity\GpsComparison;
 use App\Migration\Parity\InterviewListingComparison;
@@ -16,6 +17,7 @@ use App\Migration\Parity\NotificationComparison;
 use App\Migration\Parity\ParkingStatusComparison;
 use App\Migration\Parity\RouteAssignComparison;
 use App\Migration\Parity\RoutesComparison;
+use App\Migration\Parity\SeatsComparison;
 use App\Migration\Parity\ServiceDueComparison;
 use App\Migration\Parity\SoftwareComparison;
 use App\Migration\Parity\StaffVanComparison;
@@ -23,6 +25,7 @@ use App\Migration\Parity\StrikeListingComparison;
 use App\Migration\Parity\TasksComparison;
 use App\Migration\Parity\TelecallingComparison;
 use App\Migration\Parity\ToursComparison;
+use App\Migration\Parity\AssetsComparison;
 use App\Migration\Parity\InstallmentsComparison;
 use App\Migration\Parity\VendorComparison;
 use Illuminate\Console\Command;
@@ -35,7 +38,7 @@ class MigrationCompare extends Command
     protected $description = 'Compare a ported listing/report with the CI3 SQL on the current database';
 
     /** @var list<class-string<Comparison>> Add each ported module's comparison here. */
-    private const COMPARISONS = [InterviewListingComparison::class, FormatsListingComparison::class, MaterialListingComparison::class, StrikeListingComparison::class, ServiceDueComparison::class, ParkingStatusComparison::class, DocumentsComparison::class, LogsComparison::class, SoftwareComparison::class, GpsComparison::class, RoutesComparison::class, ToursComparison::class, TelecallingComparison::class, FuelComparison::class, RouteAssignComparison::class, NoticeComparison::class, NotificationComparison::class, StaffVanComparison::class, TasksComparison::class, AgencyComparison::class, VendorComparison::class, InstallmentsComparison::class];
+    private const COMPARISONS = [InterviewListingComparison::class, FormatsListingComparison::class, MaterialListingComparison::class, StrikeListingComparison::class, ServiceDueComparison::class, ParkingStatusComparison::class, DocumentsComparison::class, LogsComparison::class, SoftwareComparison::class, GpsComparison::class, RoutesComparison::class, ToursComparison::class, TelecallingComparison::class, FuelComparison::class, RouteAssignComparison::class, NoticeComparison::class, NotificationComparison::class, StaffVanComparison::class, TasksComparison::class, AgencyComparison::class, VendorComparison::class, InstallmentsComparison::class, AssetsComparison::class, GeneratorsComparison::class, SeatsComparison::class];
 
     /** @return list<Comparison> every registered comparison (also run by migration:check) */
     public static function comparisons(): array

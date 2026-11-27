@@ -165,9 +165,9 @@ it('keeps sending in the background: the scheduled command finishes every waitin
 });
 
 it('runs the background sender every minute', function () {
-    Artisan::call('schedule:list');
+    $event = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->first(fn ($e) => str_contains((string) $e->command, 'notification:send-bulk'));
 
-    expect(Artisan::output())->toContain('notification:send-bulk')->toContain('* * * * *');
+    expect($event?->expression)->toBe('* * * * *');
 });
 
 it('shows progress on the status page, and each poll sends the next numbers', function () {
@@ -176,6 +176,16 @@ it('shows progress on the status page, and each poll sends the next numbers', fu
 
     Livewire::test(BulkStatus::class, ['batch' => $batch])->assertSee('Fees.pdf')->assertSee('0 sent')->assertSee('30 waiting')
         ->call('tick')->assertSee('25 sent')->assertSee('5 waiting')->call('tick')->assertSee('30 sent')->assertSee('Finished');
+});
+
+it('stops a poll from the status page after 20 seconds, leaving the rest to the background sender (security review S20)', function () {
+    notificationSignIn(admin: true);
+    $batch = bulkBatch(10);
+    $this->fake->beforeSend = fn () => $this->travel(6)->seconds(); // a slow gateway: 6 s a message
+
+    Livewire::test(BulkStatus::class, ['batch' => $batch])->call('tick')->assertSee('4 sent')->assertSee('6 waiting');
+
+    expect(app(BulkMessages::class)->tick($batch))->toMatchArray(['done' => true, 'sent' => 10]); // the background sender has 90 s
 });
 
 it('lists every batch, newest first, with its counts', function () {

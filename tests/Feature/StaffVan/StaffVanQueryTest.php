@@ -56,6 +56,29 @@ it('offers the vehicles and stoppages of the user\'s academies, as CI3\'s form',
         ->and(array_values($this->q->stoppageChoices(null)))->toBe(['Cheema Bus Stand', 'Gurdwara Chowk']);
 });
 
+it('searches the stoppages of the user\'s academies by name, at most a page of them, with the academy (performance P11)', function () {
+    foreach (range(1, 30) as $i) {
+        DB::table('stoppage')->where('stoppage_id', Legacy::stoppage(sprintf('Gurdwara Road %02d', $i)))->update(['academy_id' => $this->baru]);
+    }
+    DB::table('stoppage')->where('stoppage_id', Legacy::stoppage('100% Gurdwara_Gate'))->update(['academy_id' => $this->baru]);
+
+    $found = $this->q->searchStoppages('gurdwara', [$this->baru]);
+    expect($found)->toHaveCount(StaffVanQuery::STOPPAGE_PAGE)
+        ->and($found[0])->toBe(['id' => DB::table('stoppage')->where('stoppage_name', '100% Gurdwara_Gate')->value('stoppage_id'), 'name' => '100% Gurdwara_Gate', 'academy' => 'Baru Sahib'])
+        ->and($this->q->searchStoppages('chowk', [$this->baru]))->toBe([['id' => $this->stop, 'name' => 'Gurdwara Chowk', 'academy' => 'Baru Sahib']])
+        ->and($this->q->searchStoppages('cheema', [$this->baru]))->toBe([]) // another academy's stop, even by name
+        ->and(array_column($this->q->searchStoppages('cheema', null), 'name'))->toBe(['Cheema Bus Stand'])
+        ->and(array_column($this->q->searchStoppages('%', [$this->baru]), 'name'))->toBe(['100% Gurdwara_Gate']) // typed text, not a pattern
+        ->and($this->q->searchStoppages('', []))->toBe([]);
+});
+
+it('tells whether a stoppage is one of the user\'s academies', function () {
+    expect($this->q->stoppageAllowed($this->stop, [$this->baru]))->toBeTrue()
+        ->and($this->q->stoppageAllowed($this->far, [$this->baru]))->toBeFalse()
+        ->and($this->q->stoppageAllowed($this->far, null))->toBeTrue()
+        ->and($this->q->stoppageAllowed(999999, null))->toBeFalse();
+});
+
 it('gives the CSV CI3\'s 13 columns: an empty place where the stoppage has none, NA only when the stoppage is missing', function () {
     DB::table('state')->insert(['state_id' => 3, 'state_name' => 'Punjab']);
     DB::table('stoppage')->where('stoppage_id', $this->stop)->update(['state_id' => 3]);

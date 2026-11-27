@@ -29,7 +29,7 @@ class FormatShow extends Component
 
         return view('livewire.formats.format-show', [
             'r' => $row,
-            'hasFile' => $formats->documentPath($row) !== null,
+            'hasFile' => $formats->hasStoredDocument($row),
             'canOpen' => Gate::allows('menu', 'formats'),
             'canEdit' => Gate::allows('menu', 'add_formats') && Gate::allows('menu', 'update_formats'),
         ])->title($row->format_name);

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Task;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Task\TaskQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -30,6 +31,8 @@ use Throwable;
 #[Layout('layouts.app')]
 class TaskForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     /** Each new task queues WhatsApp messages: at most this many tasks per person in 10 minutes. */
@@ -69,16 +72,25 @@ class TaskForm extends Component
     /** @var TemporaryUploadedFile|null */
     public $attachment = null;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        $access = app(TaskAccess::class);
+        $user = auth()->user();
+        abort_unless($this->taskId === null ? $access->canAdd($user) : $access->allows($user, 'edit_tasks'), 403);
+    }
+
     public function mount(TaskQuery $query, TaskAccess $access, ?int $task = null): void
     {
         $user = auth()->user();
         if ($task === null) {
-            abort_unless($access->canAdd($user), 403);
+            $this->authorizeAccess();
             $this->byInspector = $access->isInspector($user);
 
             return;
         }
-        abort_unless($access->allows($user, 'edit_tasks'), 403);
+        $this->taskId = $task;
+        $this->authorizeAccess();
         $row = $query->find($task) ?? abort(404);
         abort_unless(self::mayEdit($access, $row), 403);
         $this->byInspector = $access->isInspector($user);

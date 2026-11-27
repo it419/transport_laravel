@@ -81,6 +81,7 @@ Extra attributes (`class`, `wire:*`, `x-*`) merge onto the root element.
 | `pagination` | `paginator` | "1–25 of 1,906" plus page links. Goes in the table's `footer`. |
 | `field` | `label`, `for`, `name`, `hint`, `required` | Label, control, then the validation message from `$errors` (or the hint). |
 | `input` / `select` / `textarea` | `name` (+ `icon` on input, `options`/`placeholder` on select) | Native controls, including `type="date"` for dates. Set `aria-invalid` on error. |
+| `search-select` | `search` (Livewire text property), `choose` (method taking the id), `results` (`[id, name, hint]`), `chosen` (label), `name`, `placeholder`, `empty` | Type-to-search picker for lists too long for a `select` (hundreds or more rows): the component searches on the server and passes one page of matches; `choose` checks the id before setting it. Chosen value shows in the box; ↓ ↑ Enter Esc work. Used by: Staff in Van's stoppage, GPS access's staff member. |
 | `modal` | `name`, `title`, `description`, `width`; slot `footer` | `$dispatch('open-modal', 'name')` / `'close-modal'`. Focus is trapped; closes with Esc or the backdrop. |
 | `confirm` | `name`, `title`, `confirm`, `cancel`, `tone`; slot = the consequence | Every destructive action. Attributes go to the confirm button (`wire:click="delete"`). |
 | `dropdown` + `dropdown-item` | `align`, `width` / `href`, `icon`, `danger` | Row action menus (the "⋯" button). |

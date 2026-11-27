@@ -93,6 +93,28 @@ it('refuses the bridge when another site starts the request (hardening H5)', fun
     $this->withHeader('Sec-Fetch-Site', 'same-origin')->get(route('sso.to-legacy', ['path' => 'admindashboard']))->assertRedirect();
 });
 
+it('refuses a sign-in link or a sign-out opened from outside the apps: WhatsApp, email, the address bar (security review S15)', function () {
+    $id = Legacy::staff();
+    $token = app(SsoToken::class)->mint($id, '', SsoToken::AUD_LARAVEL);
+    $this->withHeader('Sec-Fetch-Site', 'none')->get(route('sso.consume', ['t' => $token]))->assertForbidden();
+    $this->assertGuest();
+
+    $this->actingAs(Auth::guard('web')->getProvider()->retrieveById($id));
+    $this->withHeader('Sec-Fetch-Site', 'none')->get(route('sso.logout'))->assertForbidden();
+    $this->assertAuthenticated();
+});
+
+it('asks before opening an old-system page from a bookmark or a link from outside, and opens it from the app itself (S15)', function () {
+    $this->actingAs(Auth::guard('web')->getProvider()->retrieveById(Legacy::staff()));
+
+    $this->withHeader('Sec-Fetch-Site', 'none')->get(route('sso.to-legacy', ['path' => 'admindashboard']))
+        ->assertOk()->assertSee('admindashboard')->assertSee(route('sso.to-legacy', ['path' => 'admindashboard']), false)
+        ->assertDontSee('sso/consume?t=', false);
+    $this->withHeader('Sec-Fetch-Site', 'same-origin')->get(route('sso.to-legacy', ['path' => 'admindashboard']))
+        ->assertRedirectContains('https://legacy.test/transport/sso/consume?t=');
+    $this->get(route('sso.to-legacy', ['path' => 'admindashboard']))->assertRedirectContains('sso/consume?t='); // browsers without the header
+});
+
 it('starts a fresh session when the bridge signs someone in, keeping nothing from the one before (hardening H5)', function () {
     $id = Legacy::staff();
     $token = app(SsoToken::class)->mint($id, '', SsoToken::AUD_LARAVEL);

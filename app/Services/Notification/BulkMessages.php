@@ -27,6 +27,12 @@ final class BulkMessages
     /** A tick stops claiming rows after this long (each send may take up to 15 s); the lock outlives it. */
     public const TICK_SECONDS = 90;
 
+    /**
+     * A tick run from the status page (a browser waiting) stops sooner, so the request ends well before a proxy, the
+     * browser or PHP gives up on it and leaves the batch locked; the background sender does the rest (security review S20).
+     */
+    public const WEB_TICK_SECONDS = 20;
+
     public const LOCK_SECONDS = 600;
 
     /** CI3's ULTRAMSG_QUEUE_PAUSE_THRESHOLD. */
@@ -81,7 +87,7 @@ final class BulkMessages
      *
      * @return array{done: bool, pending: int, sent: int, failed: int, total: int, waiting: bool, busy: bool, unreachable: bool}
      */
-    public function tick(int $batchId): array
+    public function tick(int $batchId, int $seconds = self::TICK_SECONDS): array
     {
         $lock = Cache::lock('bulk-batch:'.$batchId, self::LOCK_SECONDS);
         if (! $lock->get()) {
@@ -101,7 +107,7 @@ final class BulkMessages
                 $waiting = $queue > self::PAUSE_ABOVE;
                 $unreachable = ! $waiting && $url === null;
                 if ($url !== null) {
-                    $this->sendRows($batchId, $rows, $batch, $url);
+                    $this->sendRows($batchId, $rows, $batch, $url, $seconds);
                 }
             }
 
@@ -117,11 +123,11 @@ final class BulkMessages
         return DB::table('whatsapp_bulk_message_queue')->where('status', 0)->distinct()->orderBy('batch_id')->pluck('batch_id')->map(fn ($id) => (int) $id)->all();
     }
 
-    private function sendRows(int $batchId, $rows, object $batch, string $url): void
+    private function sendRows(int $batchId, $rows, object $batch, string $url, int $seconds): void
     {
-        $until = microtime(true) + self::TICK_SECONDS;
+        $until = now()->addSeconds($seconds);
         foreach ($rows as $row) {
-            if (microtime(true) >= $until) {
+            if (now()->gte($until)) {
                 break; // the rest stay waiting for the next tick
             }
             // Claim the row first: another sender that already took it changes nothing here.

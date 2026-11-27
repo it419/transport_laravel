@@ -76,6 +76,19 @@ it('builds CI3\'s bank CSV rows for approved advances: code, account, amount, na
         ->and(array_slice($rows['Harjit Transport'], 27, 5))->toBe([$rows['Harjit Transport'][27], 'PB65A0001', '10000', '100', 'Approved']); // PAN, vehicle, amount, TDS 1%, status
 });
 
+it('reads only the bank columns of staff, vendors and agencies for the CSV and the report, never whole rows (performance P12)', function () {
+    DB::table('installments')->update(['approve' => 1]);
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $this->q->csvRows(null);
+    $this->q->reportRows(null);
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    DB::disableQueryLog();
+
+    // A staff row averages ~24 KB on the real data (photos, documents): the export reads 8 of its columns.
+    expect($queries->filter(fn ($q) => preg_match('/^select \* from `(staff|vendor|agency)`/', $q))->values()->all())->toBe([]);
+});
+
 it('builds CI3\'s report rows for approved advances (any status), each with its own bank details', function () {
     DB::table('staff')->where('staff_id', $this->staff)->update(['pan_number' => 'ASHAP1234R', 'ifsc_code' => 'PUNB0001', 'bank_name' => 'PNB', 'bank_branch_name' => 'Rajgarh']);
     DB::table('installments')->where('id', $this->done)->update(['status' => 0]); // CI3's PDF ignores status

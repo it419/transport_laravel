@@ -3,6 +3,7 @@
 namespace App\Livewire\Tour;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Tour\TourQuery;
 use App\Rules\AllowedDocument;
 use App\Rules\StorableText;
@@ -23,6 +24,8 @@ use Livewire\WithFileUploads;
 #[Layout('layouts.app')]
 class TourForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     use WithFileUploads;
 
     /** Lengths of the tour columns (CI3 checked none). */
@@ -75,15 +78,20 @@ class TourForm extends Component
     /** @var TemporaryUploadedFile|null */
     public $document = null;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->tourId === null ? 'add_tour' : 'update_tour');
+    }
+
     public function mount(TourQuery $query, ?int $tour = null)
     {
+        $this->tourId = $tour;
+        $this->authorizeAccess();
         if ($tour === null) {
-            Gate::authorize('menu', 'add_tour');
-
             return null;
         }
 
-        Gate::authorize('menu', 'update_tour');
         $row = $query->find($tour, StaffAcademies::of(auth()->user())) ?? abort(404);
         if ((int) $row->approved === 1) {
             return redirect()->route('tour.show', $tour)->with('toast', ['message' => 'Approved tours cannot be edited.', 'tone' => 'info']);

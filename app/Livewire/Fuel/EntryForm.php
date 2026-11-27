@@ -3,6 +3,7 @@
 namespace App\Livewire\Fuel;
 
 use App\Auth\StaffAcademies;
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Fuel\FuelQuery;
 use App\Rules\StorableText;
 use App\Services\Fuel\FuelEntries;
@@ -22,6 +23,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class EntryForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $entryId = null;
 
@@ -51,20 +54,26 @@ class EntryForm extends Component
 
     public string $meter = '';
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->entryId === null ? 'add_issue_fuel' : 'update_issue_fuel');
+    }
+
     public function mount(FuelQuery $query, ?int $entry = null): void
     {
         if ($entry === null) {
-            Gate::authorize('menu', 'add_issue_fuel');
+            $this->authorizeAccess();
             $stations = $query->stationOptions(StaffAcademies::of(auth()->user()));
             $this->stationId = count($stations) === 1 ? (int) array_key_first($stations) : null;
 
             return;
         }
 
-        Gate::authorize('menu', 'update_issue_fuel');
+        $this->entryId = $entry;
+        $this->authorizeAccess();
         $row = $query->findEntry($entry, StaffAcademies::of(auth()->user())) ?? abort(404);
         $receive = (string) $row->issue_type === '1';
-        $this->entryId = $entry;
         $this->addedAt = $row->added_date ? (string) $row->added_date : null;
         $this->stationId = (int) $row->station_id;
         $this->issueType = (string) $row->issue_type;
@@ -135,12 +144,7 @@ class EntryForm extends Component
             ];
         }
 
-        $targets = array_keys(match ($this->issueTo) {
-            'Vehicles' => $query->vehicleOptions(),
-            'Generators' => $query->generatorOptions(),
-            'Others' => $query->departmentOptions(),
-            default => [],
-        });
+        $targets = array_keys($this->targetOptions($query));
         if ($this->currentTarget !== null) {
             $targets[] = $this->currentTarget;
         }
@@ -149,7 +153,8 @@ class EntryForm extends Component
             'issueTo' => ['required', Rule::in(array_keys(FuelQuery::ISSUE_TO))],
             'targetId' => ['required', 'integer', Rule::in($targets)],
             'meter' => $this->issueTo === 'Vehicles'
-                ? [...$number, fn ($a, $v, $fail) => $this->targetId ? $this->inOrder($query->lastOdometer($this->targetId, $this->entryId, $this->addedAt),
+                // checked only against a vehicle the person may choose: its message names the reading (targetId fails otherwise)
+                ? [...$number, fn ($a, $v, $fail) => $this->targetId && in_array($this->targetId, $targets, true) ? $this->inOrder($query->lastOdometer($this->targetId, $this->entryId, $this->addedAt),
                     $this->entryId && $this->addedAt ? $query->nextOdometer($this->targetId, $this->entryId, $this->addedAt) : null, $v, 'odometer of this vehicle', $fail) : null]
                 : ['nullable', 'string', 'max:111', new StorableText],
         ];
@@ -238,15 +243,24 @@ class EntryForm extends Component
         return redirect()->route('fuel.entries.index')->with('toast', ['message' => $this->issueType === '1' ? 'Receipt recorded.' : 'Fuel issue recorded.', 'tone' => 'success']);
     }
 
-    public function render(FuelQuery $query)
+    /** @return array<int, string> what this entry can be issued to: the user's academies' vehicles or generators (plus the edited entry's own), or a department */
+    private function targetOptions(FuelQuery $query): array
     {
         $allowed = StaffAcademies::of(auth()->user());
-        $targets = match ($this->issueTo) {
-            'Vehicles' => $query->vehicleOptions(),
-            'Generators' => $query->generatorOptions(),
+
+        return match ($this->issueTo) {
+            'Vehicles' => $query->vehicleOptions($allowed, $this->currentTarget),
+            'Generators' => $query->generatorOptions($allowed, $this->currentTarget),
             'Others' => $query->departmentOptions(),
             default => [],
         };
+    }
+
+    public function render(FuelQuery $query)
+    {
+        $allowed = StaffAcademies::of(auth()->user());
+        $targets = $this->targetOptions($query);
+        $choosable = $this->targetId !== null && (isset($targets[$this->targetId]) || $this->targetId === $this->currentTarget);
         if ($this->currentTarget !== null && ! isset($targets[$this->currentTarget])) {
             $targets[$this->currentTarget] = 'No. '.$this->currentTarget.' (inactive)';
         }
@@ -256,7 +270,8 @@ class EntryForm extends Component
             'stations' => $query->stationOptions($allowed),
             'targets' => $targets,
             'station' => $station,
-            'lastOdometer' => $this->issueType === '2' && $this->issueTo === 'Vehicles' && $this->targetId ? $query->lastOdometer($this->targetId, $this->entryId, $this->addedAt) : null,
+            // only for a vehicle the person may choose (security review S10)
+            'lastOdometer' => $this->issueType === '2' && $this->issueTo === 'Vehicles' && $choosable ? $query->lastOdometer($this->targetId, $this->entryId, $this->addedAt) : null,
             // only for a station of the person's academies ($station is null for any other id the page is sent)
             'lastPump' => $this->issueType === '1' && $station ? $query->lastPumpMeter((int) $this->stationId, $this->entryId, $this->addedAt) : null,
         ])->title($this->entryId ? 'Edit fuel entry' : 'Record fuel');

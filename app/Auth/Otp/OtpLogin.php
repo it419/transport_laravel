@@ -14,12 +14,19 @@ use Illuminate\Support\Facades\DB;
  * Codes live in lv_login_otps, not in the legacy staff.login_otp column: they are stored as an
  * HMAC, expire after EXPIRES_MINUTES, are burned after MAX_ATTEMPTS wrong tries, and are single-use.
  * That closes the CI3 OTP-0 bypass and keeps CI3's unthrottled login from guessing Laravel codes.
+ *
+ * A code belongs to the browser session that asked for it (its row id is kept in that session): a send from another
+ * browser does not cancel it, and wrong codes typed elsewhere never reach it, so no one can keep a staff member from
+ * signing in by submitting their number or guessing (security review S3).
  */
 final class OtpLogin
 {
     public const EXPIRES_MINUTES = 10;
 
     public const MAX_ATTEMPTS = 5;
+
+    /** Session key holding the id of this browser's pending code. */
+    public const SESSION_KEY = 'login.otp_pending';
 
     public function __construct(private readonly WhatsAppClient $whatsapp)
     {
@@ -48,9 +55,11 @@ final class OtpLogin
 
         $otps = DB::connection('laravel')->table('login_otps');
 
-        // Only the newest code is ever valid.
-        $otps->clone()->where('staff_id', $staff->staff_id)->whereNull('consumed_at')
-            ->update(['consumed_at' => $now->format('Y-m-d H:i:s')]);
+        // Only this browser's newest code is valid; codes other browsers asked for are left alone (S3).
+        $previous = session(self::SESSION_KEY);
+        if (is_int($previous)) {
+            $otps->clone()->where('id', $previous)->whereNull('consumed_at')->update(['consumed_at' => $now->format('Y-m-d H:i:s')]);
+        }
 
         $otpId = $otps->clone()->insertGetId([
             'staff_id' => $staff->staff_id,
@@ -60,6 +69,7 @@ final class OtpLogin
             'consumed_at' => null,
             'created_at' => $now->format('Y-m-d H:i:s'),
         ]);
+        session()->put(self::SESSION_KEY, (int) $otpId);
 
         // Body text kept byte-for-byte from CI3, including the literal backslash-n.
         if ($this->whatsapp->sendChat('+91'.$phone, 'Otp : '.$code.'\n')) {
@@ -87,10 +97,17 @@ final class OtpLogin
             return null;
         }
 
+        // Only the code this browser asked for (S3).
+        $pending = session(self::SESSION_KEY);
+        if (! is_int($pending)) {
+            return null;
+        }
+
         $now = now()->format('Y-m-d H:i:s');
         $otps = DB::connection('laravel')->table('login_otps');
 
         $row = $otps->clone()
+            ->where('id', $pending)
             ->where('staff_id', $staff->staff_id)
             ->whereNull('consumed_at')
             ->where('expires_at', '>', $now)
@@ -117,6 +134,7 @@ final class OtpLogin
         if ($claimed !== 1) {
             return null;
         }
+        session()->forget(self::SESSION_KEY);
 
         DB::table('staff')->where('staff_id', $staff->staff_id)->update(['last_login' => $now]);
 

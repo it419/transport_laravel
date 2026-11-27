@@ -221,16 +221,22 @@ final class ServiceScheduleQuery
      */
     private function billSummaries(array $vehicleIds, array $workTypes): array
     {
+        // ~77,000 bills on the real data: each summary is updated in place (a reference, no copy per bill) and the
+        // comparisons are plain string / int ones (performance P7: the copies took ~0.5 s).
         $summaries = [];
+        $wanted = array_fill_keys($workTypes, true);
         foreach (array_chunk($vehicleIds, 1000) as $chunk) {
             $bills = DB::table('trust_vehicle')->where('status', 1)->whereIn('vehicle_id', $chunk)
-                ->select(['trust_vehicle_id', 'vehicle_id', 'work_type_id', 'meter_reading', 'added_date'])->cursor();
+                ->get(['trust_vehicle_id', 'vehicle_id', 'work_type_id', 'meter_reading', 'added_date']);
 
             foreach ($bills as $bill) {
                 $v = (int) $bill->vehicle_id;
+                $id = (int) $bill->trust_vehicle_id;
                 $date = (string) $bill->added_date;
-                $padded = self::lpad((int) $bill->meter_reading);
-                $s = $summaries[$v] ??= ['latestKey' => null, 'latestDate' => null, 'newest' => null, 'work' => []];
+                $meter = (int) $bill->meter_reading;
+                $padded = self::lpad($meter);
+                $s = &$summaries[$v];
+                $s ??= ['latestKey' => null, 'latestDate' => null, 'newest' => null, 'work' => []];
 
                 $latestKey = $date.'|||'.$padded;
                 if ($s['latestKey'] === null || strcmp($latestKey, $s['latestKey']) > 0) {
@@ -239,25 +245,26 @@ final class ServiceScheduleQuery
                 if ($s['latestDate'] === null || strcmp($date, $s['latestDate']) > 0) {
                     $s['latestDate'] = $date;
                 }
-                $newestKey = [$date, (int) $bill->trust_vehicle_id];
-                if ($s['newest'] === null || ($newestKey <=> $s['newest']) > 0) {
-                    $s['newest'] = $newestKey;
+                // newest = the greatest (added_date, trust_vehicle_id), as [$date, $id] <=> compared
+                if ($s['newest'] === null || ($c = strcmp($date, $s['newest'][0])) > 0 || ($c === 0 && $id > $s['newest'][1])) {
+                    $s['newest'] = [$date, $id];
                 }
 
                 $w = (int) $bill->work_type_id;
-                if (in_array($w, $workTypes, true)) {
-                    $t = $s['work'][$w] ?? ['max' => null, 'dateKey' => null, 'newest' => null];
-                    $t['max'] = $t['max'] === null ? (int) $bill->meter_reading : max($t['max'], (int) $bill->meter_reading);
+                if (isset($wanted[$w])) {
+                    $t = &$s['work'][$w];
+                    $t ??= ['max' => null, 'dateKey' => null, 'newest' => null];
+                    $t['max'] = $t['max'] === null ? $meter : max($t['max'], $meter);
                     $dateKey = $padded.'|'.$date;
                     if ($t['dateKey'] === null || strcmp($dateKey, $t['dateKey']) > 0) {
                         $t['dateKey'] = $dateKey;
                     }
-                    if ($t['newest'] === null || ($newestKey <=> $t['newest']) > 0) {
-                        $t['newest'] = $newestKey;
+                    if ($t['newest'] === null || ($c = strcmp($date, $t['newest'][0])) > 0 || ($c === 0 && $id > $t['newest'][1])) {
+                        $t['newest'] = [$date, $id];
                     }
-                    $s['work'][$w] = $t;
+                    unset($t);
                 }
-                $summaries[$v] = $s;
+                unset($s);
             }
         }
 

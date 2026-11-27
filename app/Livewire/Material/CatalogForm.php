@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Material;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Material\MaterialQuery;
 use App\Rules\StorableText;
 use App\Services\Material\MaterialCatalog;
@@ -15,6 +16,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class CatalogForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public string $kind;
 
@@ -31,10 +34,16 @@ class CatalogForm extends Component
 
     public ?int $unitId = null;
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', Kinds::get($this->kind)['add']);
+    }
+
     public function mount(MaterialQuery $query, string $kind, ?int $id = null): void
     {
         $this->kind = $kind;
-        Gate::authorize('menu', Kinds::get($kind)['add']);
+        $this->authorizeAccess();
 
         if ($id === null) {
             return;

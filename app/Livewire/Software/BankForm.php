@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Software;
 
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Rules\StorableText;
 use App\Services\Software\BankCatalog;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class BankForm extends Component
 {
+    use ReauthorizesOnUpdate;
+
     #[Locked]
     public ?int $id = null;
 
@@ -21,9 +24,16 @@ class BankForm extends Component
 
     public string $alias = '';
 
+    /** The page's access check, on open and on every later request (ReauthorizesOnUpdate, security review S14). */
+    protected function authorizeAccess(): void
+    {
+        Gate::authorize('menu', $this->id === null ? 'add_bank' : 'update_bank');
+    }
+
     public function mount(?int $id = null): void
     {
-        Gate::authorize('menu', $id === null ? 'add_bank' : 'update_bank');
+        $this->id = $id;
+        $this->authorizeAccess();
         if ($id !== null) {
             $row = DB::table('banks')->where('id', $id)->first() ?? abort(404);
             $this->id = $id;
