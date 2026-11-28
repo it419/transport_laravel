@@ -74,7 +74,12 @@ class ContinueForm extends Component
             'remarks' => ['required', 'string', 'max:1000', new StorableText],
         ];
         foreach (ContinueRequests::TYPES['conductor']['documents'] as $column => [, , $imageOnly]) {
-            $rules['documents.'.$column] = ['required', 'file', 'max:'.LegacyUploads::MAX_KB, 'extensions:'.($imageOnly ? 'jpg,jpeg,png' : 'pdf,jpg,jpeg,png'), new AllowedDocument];
+            $types = match (true) {
+                in_array($column, ContinueRequests::TYPES['conductor']['pdf_only'], true) => 'pdf', // C8: as the add form
+                $imageOnly => 'jpg,jpeg,png',
+                default => 'pdf,jpg,jpeg,png',
+            };
+            $rules['documents.'.$column] = ['required', 'file', 'max:'.LegacyUploads::MAX_KB, 'extensions:'.$types, new AllowedDocument];
         }
 
         return $rules;
@@ -82,7 +87,10 @@ class ContinueForm extends Component
 
     protected function messages(): array
     {
-        return ['target.required' => $this->mode === 'replace' ? 'Choose who is replaced.' : 'Choose the vehicle.', 'documents.*.required' => 'Every document is required.',
+        $pdf = collect(ContinueRequests::TYPES['conductor']['pdf_only'])
+            ->mapWithKeys(fn ($c) => ['documents.'.$c.'.extensions' => 'Upload the '.ContinueRequests::TYPES['conductor']['documents'][$c][0].' document as a PDF.'])->all();
+
+        return $pdf + ['target.required' => $this->mode === 'replace' ? 'Choose who is replaced.' : 'Choose the vehicle.', 'documents.*.required' => 'Every document is required.',
             'documents.any_other_conductor_document.extensions' => 'The photo is a JPG or PNG.'];
     }
 

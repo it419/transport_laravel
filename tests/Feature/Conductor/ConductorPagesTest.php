@@ -149,6 +149,9 @@ it('continues a discontinued conductor with all documents onto a free vehicle; a
         ->assertRedirect(route('conductor.discontinued'));
 
     expect(DB::table('conductor')->where('conductor_id', $this->ravi)->first())->status->toEqual(1)->conductor_approval_status->toEqual(0);
+    Livewire::test(ConductorShow::class, ['id' => $this->ravi])->assertSee('Pending approval')->call('confirmApproval', true)->call('decide')
+        ->assertDispatched('toast', tone: 'danger'); // who raised it does not approve it (review C2)
+    conductorSignIn('office_staff_type_2', ['conductor', 'view_conductor', 'verify_conductor'], [$this->baru]);
     Livewire::test(ConductorShow::class, ['id' => $this->ravi])->assertSee('Pending approval')->assertSee('Vehicle FREE-1')
         ->call('confirmApproval', true)->call('decide')->assertDispatched('toast', tone: 'success');
     expect(DB::table('vehicle')->where('vehicle_id', $free)->value('conductor_id'))->toEqual($this->ravi);

@@ -60,10 +60,10 @@ it('adds a conductor in CI3\'s shape, one Aadhaar once among conductors not dele
 it('edits a conductor, keeping documents unless replaced and its own Aadhaar even when another row has it', function () {
     DB::table('conductor')->where('conductor_id', $this->bina)->update(['conductor_adhaar_number' => '111122223333', 'gate_entry' => 'old.pdf']);
     Legacy::conductorRow($this->baru, ['conductor_adhaar_number' => '777766665555']);
-    $this->conductors->update($this->bina, ($this->f)(['conductor_adhaar_number' => '111122223333', 'conductor_name' => 'Bina K', 'academy_id' => $this->cheema]), []);
+    $this->conductors->update($this->bina, ($this->f)(['conductor_adhaar_number' => '111122223333', 'conductor_name' => 'Bina K', 'academy_id' => $this->cheema]), [], 1);
 
     expect(DB::table('conductor')->where('conductor_id', $this->bina)->first())->conductor_name->toBe('Bina K')->gate_entry->toBe('old.pdf')
-        ->and(fn () => $this->conductors->update($this->amar, ($this->f)(['conductor_adhaar_number' => '777766665555']), []))->toThrow(ConductorRefused::class, 'Aadhaar');
+        ->and(fn () => $this->conductors->update($this->amar, ($this->f)(['conductor_adhaar_number' => '777766665555']), [], 1))->toThrow(ConductorRefused::class, 'Aadhaar');
 });
 
 it('discontinues with a reason and cancels a pending continue request', function () {
@@ -79,7 +79,7 @@ it('discontinues with a reason and cancels a pending continue request', function
 
 it('marks an unapproved conductor deleted with a remark, off any vehicle, and refuses an approved one (CN4)', function () {
     $van = Legacy::vehicle(['academy_id' => $this->cheema, 'vehicle_type' => 2, 'conductor_id' => $this->bina, 'assign_conductor' => 1]);
-    $this->conductors->delete($this->bina, 'Duplicate entry', 5);
+    $this->conductors->delete($this->bina, 'Duplicate entry', 5, mayDiscontinue: true);
 
     expect(DB::table('conductor')->where('conductor_id', $this->bina)->first())->is_deleted->toEqual(1)->delete_remark->toBe('Duplicate entry')->status->toEqual(0)
         ->and(DB::table('vehicle')->where('vehicle_id', $van)->value('conductor_id'))->toEqual(0)
@@ -97,7 +97,7 @@ it('approves: an app replacement frees the previous conductor; a pending continu
         ->and((int) DB::table('conductor')->where('conductor_id', $old)->value('assign_conductor'))->toBe(0)
         ->and(fn () => $approvals->approve($this->bina, 9))->toThrow(ConductorRefused::class, 'already');
 
-    $approvals->unapprove($this->bina);
+    $approvals->unapprove($this->bina, 9);
     expect((int) DB::table('conductor')->where('conductor_id', $this->bina)->value('conductor_approval_status'))->toBe(0);
 
     $free = Legacy::vehicle(['academy_id' => $this->cheema, 'vehicle_type' => 2, 'vehicle_sub_type' => 10, 'rc_number' => 'FREE']);
@@ -105,9 +105,10 @@ it('approves: an app replacement frees the previous conductor; a pending continu
     app(ContinueRequests::class)->submit('conductor', DB::table('conductor')->where('conductor_id', $this->bina)->first(), 9, ['mode' => 'new', 'target' => $free], 'Back',
         array_fill_keys(array_keys(ContinueRequests::TYPES['conductor']['documents']), 'f.pdf'));
     DB::table('vehicle')->where('vehicle_id', $free)->update(['status' => 0]); // gone meanwhile
-    expect(fn () => $approvals->approve($this->bina, 9))->toThrow(ConductorRefused::class, 'no longer free');
+    // staff 9 raised it, so staff 10 approves (review C2)
+    expect(fn () => $approvals->approve($this->bina, 10))->toThrow(ConductorRefused::class, 'no longer free');
     DB::table('vehicle')->where('vehicle_id', $free)->update(['status' => 1]);
-    $approvals->approve($this->bina, 9);
+    $approvals->approve($this->bina, 10);
     expect(DB::table('vehicle')->where('vehicle_id', $free)->value('conductor_id'))->toEqual($this->bina);
 });
 

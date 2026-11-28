@@ -12,6 +12,7 @@ use App\Services\Continue\ContinueRequests;
 use App\Support\LegacyUploads;
 use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -90,7 +91,8 @@ class ConductorForm extends Component
         $this->gender = trim((string) $c->gender);
         $this->mobile = trim((string) $c->conductor_mobile_number);
         $this->address = (string) $c->conductor_address;
-        $this->saved = ['aadhaar' => $this->aadhaar, 'mobile' => $this->mobile, 'age' => $this->age, 'gender' => $this->gender, 'father' => $this->fatherName,
+        $this->saved = ['approved' => (int) $c->conductor_approval_status === 1,
+            'aadhaar' => $this->aadhaar, 'mobile' => $this->mobile, 'age' => $this->age, 'gender' => $this->gender, 'father' => $this->fatherName,
             'zone' => $this->zoneId, 'academy' => $this->academyId,
             'documents' => collect(ContinueRequests::TYPES['conductor']['documents'])->keys()->mapWithKeys(fn ($k) => [$k => trim((string) $c->{$k})])->filter()->all()];
     }
@@ -171,7 +173,7 @@ class ConductorForm extends Component
             $f = ['zone_id' => $this->zoneId, 'academy_id' => $this->academyId, 'conductor_adhaar_number' => $this->aadhaar, 'conductor_name' => $this->name,
                 'conductor_father_name' => $this->fatherName, 'conductor_age' => $this->age, 'gender' => $this->gender, 'conductor_mobile_number' => $this->mobile,
                 'conductor_address' => $this->address];
-            $this->conductorId === null ? $conductors->add($f, $stored, (int) auth()->id()) : $conductors->update($this->conductorId, $f, $stored);
+            $this->conductorId === null ? $conductors->add($f, $stored, (int) auth()->id()) : $conductors->update($this->conductorId, $f, $stored, (int) auth()->id());
         } catch (Throwable $e) {
             foreach ($stored as $column => $name) {
                 $uploads->delete($docs[$column][1], $name);
@@ -203,7 +205,7 @@ class ConductorForm extends Component
         $options = $this->zoneId ? $query->academyChoices($academies, $this->zoneId) : [];
         $own = $this->saved['academy'] ?? null;
         if ($own && $this->zoneId === ($this->saved['zone'] ?? null) && ! isset($options[$own])) {
-            $options[$own] = (\Illuminate\Support\Facades\DB::table('academy')->where('academy_id', $own)->orderBy('id')->value('academy') ?? 'Academy '.$own).' (inactive)';
+            $options[$own] = (DB::table('academy')->where('academy_id', $own)->orderBy('id')->value('academy') ?? 'Academy '.$own).' (inactive)';
         }
 
         return $options;

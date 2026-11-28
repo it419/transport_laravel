@@ -20,6 +20,11 @@ final class LegacyMenu
      * check no permission in CI3; Laravel lets admins in only).
      */
     private const ADMIN_EXTRAS = [
+        // CI3's two Driver pages that no menu linked (DR3: admins only, each change recorded)
+        1 => [
+            ['label' => 'Assigned Flags', 'path' => 'driver/unassign_driver_conductor'],
+            ['label' => 'Settle Fuel Transactions', 'path' => 'driver/update_transaction_status'],
+        ],
         // CI3's hand-written battery links (their slugs were never in the menu table); "Last three year battery" led
         // nowhere in CI3 and now opens the old batteries page (BT4)
         4 => [

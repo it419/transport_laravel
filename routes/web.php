@@ -287,6 +287,24 @@ Route::middleware(['auth', RecordModuleVisit::class])->group(function () {
         Route::livewire('/{id}', App\Livewire\Conductor\ConductorShow::class)->whereNumber('id')->name('show');
     });
 
+    // Driver Management (ported from CI3 Driver + its continue process, docs/superpowers/plans/2026-11-28-driver.md)
+    Route::prefix('drivers')->name('driver.')->group(function () {
+        Route::livewire('/', App\Livewire\Driver\DriverList::class)->defaults('status', 'active')->name('index');
+        Route::livewire('/discontinued', App\Livewire\Driver\DriverList::class)->defaults('status', 'discontinued')->name('discontinued');
+        Route::livewire('/create', App\Livewire\Driver\DriverForm::class)->name('create');
+        Route::get('/export.csv', [App\Http\Controllers\Driver\DriverFiles::class, 'csv'])->name('export');
+        Route::livewire('/assign', App\Livewire\Driver\AssignContract::class)->name('assign');
+        Route::livewire('/assign-trust', App\Livewire\Driver\AssignTrust::class)->name('assign-trust');
+        Route::livewire('/assigned-flags', App\Livewire\Driver\FixFlags::class)->name('fix-flags');
+        Route::livewire('/fuel-transactions', App\Livewire\Driver\SettleTransactions::class)->name('settle');
+        Route::livewire('/{id}/edit', App\Livewire\Driver\DriverForm::class)->whereNumber('id')->name('edit');
+        Route::livewire('/{id}/continue', App\Livewire\Driver\ContinueForm::class)->whereNumber('id')->name('continue');
+        Route::get('/{driver}/photo', [App\Http\Controllers\Driver\DriverFiles::class, 'photo'])->whereNumber('driver')->name('photo');
+        Route::get('/{driver}/documents/{kind}', [App\Http\Controllers\Driver\DriverFiles::class, 'document'])->whereNumber('driver')
+            ->whereIn('kind', array_keys(App\Services\Continue\ContinueRequests::TYPES['driver']['documents']))->name('document');
+        Route::livewire('/{id}', App\Livewire\Driver\DriverShow::class)->whereNumber('id')->name('show');
+    });
+
     // Battery Management (ported from CI3 Battery, docs/superpowers/plans/2026-11-27-battery.md)
     Route::prefix('batteries')->name('battery.')->group(function () {
         foreach (['make' => 'makes', 'model' => 'models'] as $kind => $path) {

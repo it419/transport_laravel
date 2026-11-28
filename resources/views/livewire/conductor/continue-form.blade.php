@@ -22,7 +22,8 @@
                 <div class="grid gap-4 lg:grid-cols-3">
                     @foreach ($docs as $column => [$label, , $imageOnly])
                         <x-ui.field :label="$label" :for="'doc-'.$column" :name="'documents.'.$column" required>
-                            <x-ui.file-drop :id="'doc-'.$column" :model="'documents.'.$column" :accept="$imageOnly ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png'" :hint="$imageOnly ? 'JPG or PNG.' : 'PDF, JPG or PNG.'" />
+                            @php($pdfOnly = in_array($column, \App\Services\Continue\ContinueRequests::TYPES['conductor']['pdf_only'], true))
+                            <x-ui.file-drop :id="'doc-'.$column" :model="'documents.'.$column" :accept="$pdfOnly ? '.pdf' : ($imageOnly ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png')" :hint="$pdfOnly ? 'PDF only.' : ($imageOnly ? 'JPG or PNG.' : 'PDF, JPG or PNG.')" />
                         </x-ui.field>
                     @endforeach
                 </div>

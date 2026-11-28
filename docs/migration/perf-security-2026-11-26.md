@@ -158,3 +158,49 @@ CSV safe, SQL bound, CSP-safe Alpine. Owner of the code: the module session.
 "not approved", and the change is recorded. C2: the person who raised a continue request cannot approve it (a second
 person approves). C7: kept as CI3 (full Aadhaar and mobile in the list). The lows (C3–C6, C8, C9) at the module
 session's judgement.
+
+**Fixed (2026-11-28, module session, for conductors and drivers alike):** C1 an edit records each changed field in
+`lv_record_changes` (`App\Support\RecordChanges`, shown on the person's page) and sends an approved person back for
+approval (a driver's "Fetch licence" is recorded but keeps the approval: the details come from the licence record);
+C2 `ContinueRequests::apply` refuses the person who raised the request, and the page says so; C3 trust take-off checks
+the staff member confirmed, trust assignments are logged in `staff_log` (log_type 4, from no vehicle to this one); C4 a
+Replace request is re-checked at approval against the person's academy as it is then; C5 continue requests are saved
+one at a time (named lock `continue-request-submit`); C6 Aadhaar compared as digits, licence numbers without spaces,
+dashes or case; C8 the continue forms take the PDF-only documents as PDFs (`ContinueRequests::TYPES[*]['pdf_only']`);
+C9 re-approval clears the previous person's flag only while no vehicle has them. Tests:
+`tests/Feature/Conductor/ConductorSecurityReviewTest.php`, `tests/Feature/Driver/DriverSecurityReviewTest.php`.
+
+## Driver Management (#27), read-only review of 2026-11-28
+
+Reviewed in the working tree before its commit (with the Conductor fixes, re-checked here: C1 and C2 sound). No critical
+or high finding: access and academy scope on every request, ids locked, contract assignment checks the driver the user
+saw, licence lookup from a fixed host with the key from config and the limit counted first, WhatsApp to the server-side
+number only, claimed before sending, files, CSV and SQL safe, CSP-safe Alpine. Owner of the code: the module session.
+
+| # | Sev. | Finding | Where | Confidence |
+|---|---|---|---|---|
+| D1 | Medium | **The "second person approves" rule (C2) is bypassed by cancelling**: an admin raises a continue request, cancels it (any admin may, the requester too), then approves and assigns alone. Shared service, so conductors too. | `Services/Continue/ContinueRequests.php:126-132, 264-278`, `Livewire/Driver/DriverShow.php:77-109` | Confirmed (re-checked) |
+| D2 | Medium | **Edit then delete removes an approved, assigned driver**: an edit sends him back to "not approved" (C1 rule), and delete allows any unapproved driver, so `edit_driver` + `delete_driver` (an inspector) deletes him without `driver_discontinue` or an approver. Recorded, not blocked. | `Services/Driver/Drivers.php:66-70, 114-131`, `Livewire/Driver/DriverList.php:100-117` | Confirmed by tracing |
+| D3 | Low/Med | **"Fetch licence" saves the provider's reply unchecked**: missing fields overwrite stored ones with '' (photo, transport validity, address) while approval stays; the returned licence number is not compared with the one asked for; no date / length checks. | `Integrations/AadhaarKyc/LicenceClient.php:58-66`, `Drivers.php:79-98, 149-157` | Confirmed in code; partial replies plausible |
+| D4 | Low | "Settle fuel transactions" is a blind toggle: a double click or a stale list reverses a settlement. | `Livewire/Driver/SettleTransactions.php:52-61`, `Services/Driver/RecordFixes.php:53-66` | Confirmed; admin only, CI3 the same |
+| D5 | Low | Fix-flags accepts ids the page does not offer (e.g. a discontinued person). | `Livewire/Driver/FixFlags.php:44-49`, `RecordFixes.php:22-37` | Confirmed; admin only, recorded |
+| D6 | Low | Trust assign and take-off lock staff and vehicle in opposite orders: parallel requests can deadlock (one gets a 500, nothing half-written). | `Services/Driver/DriverAssignments.php:55-95` | Plausible |
+
+**To fix (module session), within the owner's existing rules:** D1 the requester cannot cancel their own request (or
+an own cancelled request still needs another approver); D2 an approved-then-edited or assigned driver cannot be deleted
+without the discontinue rights; D3 on Fetch keep stored values when the reply lacks them, require the same licence number,
+validate dates and lengths; D4 send the intended state and refuse when already there; D5 accept only offered ids; D6 lock
+in one order.
+
+**Fixed (2026-11-28, module session, before the Driver commit):** D1 `ContinueRequests::cancel` refuses the person
+who raised the request (the Cancel button is not shown to them; a cancel that finds nothing pending says so); D2 a
+driver or conductor who was ever approved (an approval taken back is recorded) or is on a vehicle is deleted only by
+someone who may discontinue (`Drivers::delete` / `Conductors::delete`, `mayDiscontinue`); D3 Fetch refuses a reply for
+another licence number, keeps stored values the reply leaves empty, and the lookup's values are cleaned (dates only
+when real yyyy-mm-dd dates, text cut to 255, the photo only when base64); adding also refuses a reply for another
+number; D4 `RecordFixes::setSettled` takes the state asked for and refuses when already there; D5 only an active
+person's flag is cleared; D6 trust take-off locks the staff row before the vehicle, as assign does. Also from the
+module's own (Fable) review: a manual unapproval is recorded with who did it; a Replace request whose replaced person
+is on two vehicles is approved for the vehicle chosen. Open for the owner: whoever edits an approved person may
+re-approve them if they hold both rights (C1 did not ask for a second person). Tests in the two
+`*SecurityReviewTest.php` files.

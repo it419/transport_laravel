@@ -30,6 +30,10 @@ class AssignTrust extends Component
     #[Locked]
     public ?int $pendingVehicle = null;
 
+    /** C3: the staff member shown on that vehicle when "Take off" was pressed; only he is taken off. */
+    #[Locked]
+    public ?int $pendingStaff = null;
+
     protected function authorizeAccess(): void
     {
         ConductorAccess::authorize('assign_trust_conductor');
@@ -62,8 +66,8 @@ class AssignTrust extends Component
     public function confirmUnassign(ConductorQuery $query, int $vehicle): void
     {
         $this->authorizeAccess();
-        abort_unless(collect($query->trustAssigned(ConductorAccess::academies()))->contains('vehicle_id', $vehicle), 404);
-        $this->pendingVehicle = $vehicle;
+        $row = collect($query->trustAssigned(ConductorAccess::academies()))->firstWhere('vehicle_id', $vehicle) ?? abort(404);
+        [$this->pendingVehicle, $this->pendingStaff] = [$vehicle, (int) $row->staff_id];
         $this->dispatch('open-modal', 'trust-unassign');
     }
 
@@ -73,13 +77,13 @@ class AssignTrust extends Component
         $vehicle = $this->pendingVehicle ?? abort(404);
         abort_unless(collect($query->trustAssigned(ConductorAccess::academies()))->contains('vehicle_id', $vehicle), 404);
         try {
-            $assignments->unassignTrust($vehicle, (int) auth()->id());
+            $assignments->unassignTrust($vehicle, (int) auth()->id(), $this->pendingStaff);
         } catch (ConductorRefused $e) {
             $this->dispatch('toast', message: $e->getMessage(), tone: 'danger');
 
             return;
         } finally {
-            $this->pendingVehicle = null;
+            $this->pendingVehicle = $this->pendingStaff = null;
             $this->dispatch('close-modal', 'trust-unassign');
         }
         $this->dispatch('toast', message: 'Trust conductor taken off.', tone: 'success');

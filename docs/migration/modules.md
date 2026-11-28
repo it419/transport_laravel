@@ -341,6 +341,8 @@ Parity checklist for the side-by-side review:
 - **Integrations:** WhatsApp, SurePass/AadhaarKYC (licence/RC verification)
 - **Hard-coded staff IDs:** 1 (`Driver.php:50`, `:560`), 818 (`Driver.php:1051`)
 - **Size:** 73 KB / 1852 LOC
+- **Notes / legacy bugs:** the AadhaarKYC key is written into the controller; CI3's assign overwrote a vehicle's driver without un-assigning the old one (179 drivers flagged assigned on no contract vehicle, 33 the opposite, 6 vehicles linking a driver row that no longer exists, one driver on two); 94 licence numbers are on two rows; 211 active drivers' transport licence has run out; every list row carried the licence photo as base64; two pages no menu linked changed flags and fuel transactions with no check.
+- **Status:** ported to Laravel (`/drivers`, 2026-11-28); the sidebar opens Laravel. User: the licence lookup from the server (DR1; key via `php artisan legacy:aadhaarkyc-key --from-legacy`), the details shown before saving and "Fetch licence" on the driver's page; the principal's WhatsApp on a contract assignment queued and recorded (`lv_driver_messages`, `driver:send-messages` every minute, "Send now" / "Send again"; DR2); the two unlinked pages ported for admins only, each change recorded (`lv_record_changes`; DR3); expired and soon-ending transport licences flagged with a filter (DR4); Conductor's choices carried over (the shared continue process, assign replaces properly, no stored seat counts, delete only marks). The Conductor security review's fixes apply to drivers too. Not ported: the counters, the hard delete, `change_status`. Parity: `php artisan migration:compare driver`; review: `docs/migration/parity/driver.md`.
 
 ### 28. Route Management
 - **Controllers:** `Route`

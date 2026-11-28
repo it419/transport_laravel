@@ -109,8 +109,9 @@ it('cancels a request when the conductor is discontinued again, and lets an admi
     $this->c->submit('conductor', continueRow($this->ravi), $this->me, ['mode' => 'new', 'target' => $this->free], 'Back', $this->files);
     $req = (int) DB::table('continue_request')->where('entity_id', $this->ravi)->value('id');
     expect($this->c->pending('conductor', $this->ravi)->id)->toEqual($req)
-        ->and($this->c->cancel($req, $this->me))->toBeTrue()
-        ->and(DB::table('continue_request')->where('id', $req)->first())->status->toEqual(2)->status_remarks->toBe('Cancelled by Gurpreet Kaur on 27-11-2026 10:00')
+        // who raised it may not cancel it (review D1): a second admin does
+        ->and($this->c->cancel($req, Legacy::staff(['first_name' => 'Harjit', 'last_name' => 'Singh'])))->toBeTrue()
+        ->and(DB::table('continue_request')->where('id', $req)->first())->status->toEqual(2)->status_remarks->toBe('Cancelled by Harjit Singh on 27-11-2026 10:00')
         ->and($this->c->pending('conductor', $this->ravi))->toBeNull();
 
     DB::table('conductor')->where('conductor_id', $this->ravi)->update(['status' => 0, 'discontinue_date' => '2026-10-01 00:00:00']);

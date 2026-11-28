@@ -109,7 +109,7 @@ class ConductorList extends Component
         abort_unless($this->pendingAction === 'delete', 403);
         $this->row($this->pendingId ?? abort(404));
         $this->validate(['remark' => ['required', 'string', 'max:255', new StorableText]], ['remark.required' => 'Say why the conductor is deleted.']);
-        $this->finish(fn () => $conductors->delete($this->pendingId, $this->remark, (int) auth()->id()), 'conductor-delete', 'Conductor deleted.');
+        $this->finish(fn () => $conductors->delete($this->pendingId, $this->remark, (int) auth()->id(), ConductorAccess::canDiscontinue()), 'conductor-delete', 'Conductor deleted.');
     }
 
     private function finish(callable $work, string $modal, string $done): void

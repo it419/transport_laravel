@@ -4,6 +4,10 @@
                       :title="$conductorId ? 'Edit conductor' : 'Add conductor'"
                       description="A contract conductor of one of your academies, with his papers. He waits for approval before he can be put on a vehicle." />
 
+    @if ($saved['approved'] ?? false)
+        <x-ui.alert tone="warning">This conductor is approved. Saving a change sends him back for approval, and the change is recorded.</x-ui.alert>
+    @endif
+
     <x-ui.with-aside>
         <x-ui.card>
             <form wire:submit="save" class="grid gap-6">

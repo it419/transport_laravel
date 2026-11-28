@@ -15,5 +15,8 @@ Schedule::command('notification:send-bulk')->everyMinute()->withoutOverlapping(1
 // Tasks Management: the WhatsApp messages queued when tasks are added, decided or reassigned (decision TK1).
 Schedule::command('task:send-messages')->everyMinute()->withoutOverlapping(10);
 
+// Driver Management: the principal's WhatsApp queued when a contract driver is assigned (decision DR2).
+Schedule::command('driver:send-messages')->everyMinute()->withoutOverlapping(10);
+
 // Dashboard: the admins' figures take seconds to build; rebuilt before the 5-minute cache runs out (performance P4).
 Schedule::command('dashboard:warm')->cron('*/4 * * * *')->withoutOverlapping(5);

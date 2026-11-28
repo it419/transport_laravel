@@ -56,6 +56,11 @@ return [
         'token' => env('SUREPASS_TOKEN'),
     ],
 
+    // AadhaarKYC (SurePass): Driver Management's licence lookup (CI3 had the key in Driver.php; php artisan legacy:aadhaarkyc-key --from-legacy).
+    'aadhaarkyc' => [
+        'token' => env('AADHAARKYC_TOKEN'),
+    ],
+
     // SendGrid: the advance-payment emails (CI3 had the key in function_helper.php; php artisan legacy:sendgrid-key --from-legacy).
     'sendgrid' => [
         'key' => env('SENDGRID_KEY'),

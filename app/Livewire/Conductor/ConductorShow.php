@@ -7,8 +7,10 @@ use App\Queries\Conductor\ConductorQuery;
 use App\Services\Conductor\ConductorApprovals;
 use App\Services\Conductor\ConductorAssignments;
 use App\Services\Conductor\ConductorRefused;
+use App\Services\Continue\ContinueRefused;
 use App\Services\Continue\ContinueRequests;
 use App\Support\LegacyUploads;
+use App\Support\RecordChanges;
 use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
@@ -84,7 +86,7 @@ class ConductorShow extends Component
         $done = match ($this->pending) {
             'approval' => function () use ($approvals, $by) {
                 abort_unless(ConductorAccess::canApprove(), 403);
-                $this->pendingApprove ? $approvals->approve($this->conductorId, $by) : $approvals->unapprove($this->conductorId);
+                $this->pendingApprove ? $approvals->approve($this->conductorId, $by) : $approvals->unapprove($this->conductorId, $by);
 
                 return $this->pendingApprove ? 'Conductor approved.' : 'Approval taken back.';
             },
@@ -97,7 +99,9 @@ class ConductorShow extends Component
             'cancel-request' => function () use ($continue, $by) {
                 abort_unless(ConductorAccess::isAdmin(), 403);
                 $req = $continue->pending('conductor', $this->conductorId) ?? abort(404);
-                $continue->cancel((int) $req->id, $by);
+                if (! $continue->cancel((int) $req->id, $by)) {
+                    throw new ConductorRefused('The continue request is no longer pending; nothing was cancelled.');
+                }
 
                 return 'Continue request cancelled; the conductor can be approved without it.';
             },
@@ -105,7 +109,7 @@ class ConductorShow extends Component
         };
         try {
             $message = $done();
-        } catch (ConductorRefused $e) {
+        } catch (ConductorRefused|ContinueRefused $e) {
             $this->pending = null;
             $this->dispatch('close-modal', 'conductor-decision');
             $this->dispatch('toast', message: $e->getMessage(), tone: 'danger');
@@ -135,6 +139,8 @@ class ConductorShow extends Component
             'request' => $latest,
             'requestStale' => $stale,
             'requestLines' => $latest !== null ? $continue->describe($latest) : [],
+            'raisedByMe' => $latest !== null && (int) $latest->status === ContinueRequests::PENDING && (int) $latest->requested_by === (int) auth()->id(),
+            'changes' => RecordChanges::forRecord('conductor', $this->conductorId),
             'canEdit' => ConductorAccess::allows('edit_conductor') && (int) $c->is_deleted !== 1,
             'canApprove' => ConductorAccess::canApprove() && (int) $c->status === 1 && (int) $c->is_deleted !== 1,
             'canUnassign' => ConductorAccess::allows('delete_assign_conductor'),

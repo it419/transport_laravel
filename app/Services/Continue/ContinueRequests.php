@@ -25,9 +25,12 @@ class ContinueRequests
     /** Vehicles that carry a conductor (CI3 ContinueRequestModel::CONDUCTOR_SUB_TYPES). */
     public const CONDUCTOR_SUB_TYPES = [9, 10, 11, 12, 13];
 
+    /** MySQL named lock held while a continue request is saved (C5). */
+    public const SUBMIT_LOCK = 'continue-request-submit';
+
     /**
      * How each person type is stored and linked to vehicles (CI3 person_cfg / DOCUMENTS); documents: column =>
-     * [label, folder under uploads/, image only].
+     * [label, folder under uploads/, image only]; pdf_only: the documents CI3's add form takes as PDF only (review C8).
      */
     public const TYPES = [
         'conductor' => [
@@ -42,6 +45,24 @@ class ContinueRequests
                 'gate_entry' => ['Gate entry', 'conductor/gate_entry', false],
                 'any_other_conductor_document' => ['Photo', 'conductor/any_other_conductor_document', true],
             ],
+            'pdf_only' => ['conductor_adhaar_document'],
+        ],
+        'driver' => [
+            'table' => 'driver', 'pk' => 'driver_id', 'vtype' => 2, 'vcol' => 'driver_id', 'vassign' => 'assign_driver',
+            'passign' => 'assign_driver', 'approved' => 'driver_approval_status', 'is_conductor' => false,
+            'name' => 'name', 'mobile' => 'contact_number', 'prev' => ['prev_driver_id', 'prev_vehicle_id'],
+            'counts' => ['vehicle_driver_max_count', 'curr_driver_count', 'max_driver_allowed'],
+            // CI3: a driver's continues are counted (office staff may continue one once)
+            'continue_count' => 'continue_count',
+            'documents' => [
+                'dl_document' => ['Driving licence', 'driver/dl_document', false],
+                'adhaar_document' => ['Aadhaar', 'driver/adhaar_document', false],
+                'police_verification_document' => ['Police verification', 'driver/police_verification_document', false],
+                'driver_performa' => ['Driver performa', 'driver/driver_performa', false],
+                'gate_entry' => ['Gate entry', 'driver/gate_entry', false],
+                'any_other_driver_document' => ['Photo', 'driver/any_other_driver_document', true],
+            ],
+            'pdf_only' => ['dl_document', 'adhaar_document'],
         ],
     ];
 
@@ -104,6 +125,11 @@ class ContinueRequests
     /** An admin cancels a pending request (its vehicle is gone): the person can then be approved without it. */
     public function cancel(int $requestId, int $by): bool
     {
+        // D1: who raised a request may not cancel it either (cancel, then approve alone, would undo C2)
+        $raisedBy = DB::table('continue_request')->where('id', $requestId)->value('requested_by');
+        if ($raisedBy !== null && (int) $raisedBy === $by) {
+            throw new ContinueRefused('You raised this continue request, so another person cancels or approves it.');
+        }
         $remarks = 'Cancelled by '.($this->staffName($by) ?? '#'.$by).' on '.now()->format('d-m-Y H:i');
 
         return DB::table('continue_request')->where('id', $requestId)->where('status', self::PENDING)
@@ -132,7 +158,7 @@ class ContinueRequests
                 ->whereNotIn('v.vehicle_id', $this->reserved($type, 'target_vehicle_id', $self))
                 ->whereIn('p.academy_id', $academies)
                 ->when($target !== null, fn ($q) => $q->where('p.'.$t['pk'], $target))
-                ->orderBy('p.'.$t['name'])->orderBy('p.'.$t['pk'])
+                ->orderBy('p.'.$t['name'])->orderBy('p.'.$t['pk'])->orderBy('v.vehicle_id')
                 ->get(['p.'.$t['pk'].' as id', 'p.'.$t['name'].' as name', 'p.'.$t['mobile'].' as mobile', 'v.vehicle_id', 'v.rc_number'])
                 ->map(fn ($r) => ['id' => (int) $r->id, 'name' => (string) $r->name, 'mobile' => (string) $r->mobile, 'vehicle_id' => (int) $r->vehicle_id, 'rc_number' => (string) $r->rc_number])
                 ->all();
@@ -181,7 +207,21 @@ class ContinueRequests
             throw new ContinueRefused('All documents are required.');
         }
 
-        return DB::transaction(function () use ($type, $t, $id, $row, $mode, $target, $actorId, $remarks, $files, $scope) {
+        // C5: one submit at a time, so two requests cannot reserve the same vehicle or person (the reservations are plain reads)
+        if ((int) DB::selectOne('SELECT GET_LOCK(?, 10) AS got', [self::SUBMIT_LOCK])->got !== 1) {
+            throw new ContinueRefused('Another continue request is being saved; try again in a moment.');
+        }
+        try {
+            return $this->store($type, $t, $id, $mode, $target, $actorId, $remarks, $files, $scope);
+        } finally {
+            DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [self::SUBMIT_LOCK]);
+        }
+    }
+
+    /** submit()'s writes, in one transaction, under SUBMIT_LOCK. */
+    private function store(string $type, array $t, int $id, string $mode, int $target, int $actorId, string $remarks, array $files, ?array $scope): int
+    {
+        return DB::transaction(function () use ($type, $t, $id, $mode, $target, $actorId, $remarks, $files, $scope) {
             // the choice is checked under the person's row lock, so two submits at once cannot both pass
             $locked = DB::table($t['table'])->where($t['pk'], $id)->lockForUpdate()->first();
             if ($locked === null || ! self::isDiscontinued($locked)) {
@@ -203,6 +243,9 @@ class ContinueRequests
             // a contract discontinue leaves the person linked to their old vehicle: free it so they are not back on it before approval
             foreach (DB::table('vehicle')->where('vehicle_type', $t['vtype'])->where($t['vcol'], $id)->get(['vehicle_id', 'academy_id', 'zone_id']) as $old) {
                 $this->unassign($type, $id, $old, $actorId, $now);
+            }
+            if (isset($t['continue_count'])) {
+                DB::table($t['table'])->where($t['pk'], $id)->increment($t['continue_count']);
             }
 
             return (int) DB::table('continue_request')->insertGetId([
@@ -234,6 +277,10 @@ class ContinueRequests
         if ($locked === null || (int) $locked->status !== self::PENDING) {
             return null;
         }
+        // C2: a second person approves what someone asked for
+        if ((int) $locked->requested_by === $by) {
+            return 'You raised this continue request, so another person approves it.';
+        }
         $t = self::type($type);
         $row = $this->record($type, $id);
         $person = (int) $row->{$t['pk']};
@@ -247,6 +294,11 @@ class ContinueRequests
         if ($req->mode === 'replace') {
             if ($vehicle === null || (int) $vehicle->status !== 1 || (int) $vehicle->linked !== (int) $req->replace_entity_id || (int) $vehicle->assigned !== 1) {
                 return 'Continue request: the person being replaced is no longer on vehicle '.$rc.'.';
+            }
+            // C4: still offered as at submit (an approved person of this person's academy, as it is now, on that vehicle)
+            $still = $this->options($type, $row, 'replace', null, (int) $req->replace_entity_id);
+            if (! collect($still)->contains('vehicle_id', $vehicleId)) {
+                return 'Continue request: the person being replaced on '.$rc.' is no longer an approved '.$type.' of this '.$type."'s academy.";
             }
             $this->unassign($type, (int) $req->replace_entity_id, $vehicle, $by, $now);
         } elseif ($this->options($type, $row, 'new', null, $vehicleId) === []) {

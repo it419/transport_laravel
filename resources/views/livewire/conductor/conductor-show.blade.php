@@ -54,6 +54,8 @@
                 </ul>
             </x-ui.card>
 
+            @include('partials.record-changes', ['changes' => $changes])
+
             @if ($request)
                 @php($state = $requestStale ? ['No longer applies: discontinued again', 'neutral'] : ([0 => ['Pending approval', 'warning'], 1 => ['Applied', 'success'], 2 => ['Cancelled', 'neutral']][(int) $request->status] ?? ['Unknown', 'neutral']))
                 <x-ui.card title="Continue request" icon="arrow-right">
@@ -68,7 +70,8 @@
                     </dl>
                     @if ((int) $request->status === 0 && ! $requestStale)
                         <p class="mt-3 text-xs text-ink-subtle">The vehicle is assigned when the conductor is approved.</p>
-                        @if ($isAdmin)
+                        @if ($raisedByMe)<p class="mt-2 text-xs text-ink-muted">You raised this request, so another person approves it.</p>@endif
+                        @if ($isAdmin && ! $raisedByMe)
                             <div class="mt-3"><x-ui.button size="sm" variant="secondary" wire:click="confirmCancelRequest">Cancel continue request</x-ui.button></div>
                         @endif
                     @endif

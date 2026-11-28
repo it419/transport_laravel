@@ -3,14 +3,16 @@
 namespace App\Services\Conductor;
 
 use App\Services\Continue\ContinueRequests;
+use App\Support\RecordChanges;
 use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Conductor writes in CI3's row shapes (CI3 Conductor: saveconductor, updateconductor, save_conductor_discontinue,
- * delete_conductor_status): one Aadhaar number once among conductors not deleted (CI3 checked on add only; an edit may
- * keep its own), documents kept unless replaced, discontinue with a reason, delete only marks (CN4). CI3's stored seat
- * counts are not written (CN3).
+ * delete_conductor_status): one Aadhaar number once among conductors not deleted, compared as digits (CI3 checked on
+ * add only; an edit may keep its own; review C6), documents kept unless replaced, each edited field recorded and an
+ * approved conductor sent back for approval when anything changed (review C1), discontinue with a reason, delete only
+ * marks (CN4). CI3's stored seat counts are not written (CN3).
  */
 class Conductors
 {
@@ -36,17 +38,26 @@ class Conductors
     }
 
     /** @param array<string, string> $files only the documents replaced */
-    public function update(int $id, array $f, array $files): void
+    public function update(int $id, array $f, array $files, int $by): void
     {
-        $this->withAadhaarLock(fn () => DB::transaction(function () use ($id, $f, $files) {
+        $this->withAadhaarLock(fn () => DB::transaction(function () use ($id, $f, $files, $by) {
             $row = $this->locked($id);
             if ((int) $row->is_deleted === 1) {
                 throw new ConductorRefused('This conductor is deleted.');
             }
-            if (trim((string) $f['conductor_adhaar_number']) !== trim((string) $row->conductor_adhaar_number)) {
+            if (self::digits((string) $f['conductor_adhaar_number']) !== self::digits((string) $row->conductor_adhaar_number)) {
                 $this->refuseTakenAadhaar((string) $f['conductor_adhaar_number'], $id);
             }
-            DB::table('conductor')->where('conductor_id', $id)->update($this->values($f) + $files);
+            $values = $this->values($f) + $files;
+            if (RecordChanges::diff('conductor', $id, (array) $row, $values, RecordChanges::EDIT, $by) === []) {
+                return;
+            }
+            if ((int) $row->conductor_approval_status === 1) {
+                // C1: what was approved has changed; it is approved again by CI3's roles
+                $values['conductor_approval_status'] = 0;
+                RecordChanges::record('conductor', $id, 'conductor_approval_status', '1', '0', RecordChanges::EDIT, $by);
+            }
+            DB::table('conductor')->where('conductor_id', $id)->update($values);
         }));
     }
 
@@ -68,12 +79,16 @@ class Conductors
      * CN4: an unapproved conductor is marked deleted with the remark (and discontinued, so CI3's active list no longer
      * shows him); every contract vehicle that has him is freed and logged.
      */
-    public function delete(int $id, string $remark, int $by): void
+    public function delete(int $id, string $remark, int $by, bool $mayDiscontinue = false): void
     {
-        DB::transaction(function () use ($id, $remark, $by) {
+        DB::transaction(function () use ($id, $remark, $by, $mayDiscontinue) {
             $row = $this->locked($id);
             if ((int) $row->is_deleted === 1) {
                 throw new ConductorRefused('This conductor is already deleted.');
+            }
+            // D2: once approved (an edit sent him back) or while a vehicle has him, only who may discontinue deletes
+            if (! $mayDiscontinue && ($this->wasApproved($id) || DB::table('vehicle')->where('vehicle_type', 2)->where('conductor_id', $id)->where('assign_conductor', 1)->exists())) {
+                throw new ConductorRefused('This conductor was approved or is on a vehicle: only someone who may discontinue him can delete him.');
             }
             if ((int) $row->conductor_approval_status === 1) {
                 throw new ConductorRefused('An approved conductor cannot be deleted; discontinue him instead.');
@@ -88,11 +103,17 @@ class Conductors
         });
     }
 
+    /** C6: compared as digits, so a number saved with spaces or dashes matches its plain form. */
     public function aadhaarTaken(string $aadhaar, ?int $except): bool
     {
-        return DB::table('conductor')->where('conductor_adhaar_number', trim($aadhaar))
+        return self::digits($aadhaar) !== '' && DB::table('conductor')->whereRaw("REPLACE(REPLACE(conductor_adhaar_number, ' ', ''), '-', '') = ?", [self::digits($aadhaar)])
             ->where(fn ($w) => $w->whereNull('is_deleted')->orWhere('is_deleted', 0))
             ->when($except !== null, fn ($q) => $q->where('conductor_id', '!=', $except))->exists();
+    }
+
+    private static function digits(string $aadhaar): string
+    {
+        return str_replace([' ', '-'], '', trim($aadhaar));
     }
 
     /** @return array<string, mixed> */
@@ -111,6 +132,12 @@ class Conductors
         if ($this->aadhaarTaken($aadhaar, $except)) {
             throw new ConductorRefused('Another conductor already has this Aadhaar number.');
         }
+    }
+
+    private function wasApproved(int $id): bool
+    {
+        return DB::table(RecordChanges::TABLE)->where('record_table', 'conductor')->where('record_id', $id)->where('field', 'conductor_approval_status')
+            ->where('old_value', '1')->exists();
     }
 
     private function locked(int $id): object

@@ -4,6 +4,7 @@ namespace App\Services\Conductor;
 
 use App\Services\Continue\ContinueRequests;
 use App\Support\LegacyIds;
+use App\Support\RecordChanges;
 use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +29,10 @@ class ConductorApprovals
                 throw new ConductorRefused('This conductor is already approved.');
             }
             if (! empty($row->prev_vehicle_id) && ! empty($row->prev_conductor_id)) {
-                DB::table('conductor')->where('conductor_id', $row->prev_conductor_id)->update(['assign_conductor' => 0]);
+                // C9: not while a contract vehicle has him again (CI3's assign list reads the flag)
+                DB::table('conductor')->where('conductor_id', $row->prev_conductor_id)
+                    ->whereNotExists(fn ($e) => $e->selectRaw('1')->from('vehicle')->where('vehicle_type', 2)->where('conductor_id', $row->prev_conductor_id)->where('assign_conductor', 1))
+                    ->update(['assign_conductor' => 0]);
             }
             $error = $this->continue->apply('conductor', $id, $by);
             if ($error !== null) {
@@ -38,14 +42,16 @@ class ConductorApprovals
         });
     }
 
-    public function unapprove(int $id): void
+    /** Approval taken back by hand, recorded (as an edit's automatic one is). */
+    public function unapprove(int $id, int $by): void
     {
-        DB::transaction(function () use ($id) {
+        DB::transaction(function () use ($id, $by) {
             $row = DB::table('conductor')->where('conductor_id', $id)->lockForUpdate()->first() ?? throw new RecordNotFoundException;
             if ((int) $row->conductor_approval_status !== 1) {
                 throw new ConductorRefused('This conductor is not approved.');
             }
             DB::table('conductor')->where('conductor_id', $id)->update(['conductor_approval_status' => 0]);
+            RecordChanges::record('conductor', $id, 'conductor_approval_status', '1', '0', RecordChanges::EDIT, $by);
         });
     }
 }

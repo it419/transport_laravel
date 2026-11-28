@@ -81,16 +81,28 @@ class ConductorAssignments
             }
             DB::table('staff')->where('staff_id', $staffId)->update(['assign_staff' => 1]);
             DB::table('vehicle')->where('vehicle_id', $vehicleId)->update(['conductor_id' => $staffId, 'assign_conductor' => 1]);
+            // C3: logged as CI3 logs a staff member's vehicle change (staff_log log_type 4: from no vehicle to this one)
+            DB::table('staff_log')->insert(['staff_id' => $staffId, 'role_id' => 4, 'old_status' => 0, 'new_status' => $vehicleId, 'log_type' => 4, 'status' => 1,
+                'added_date' => now()->format('Y-m-d H:i:s')]);
         });
     }
 
     /** CI3 delete_tr_assign_conductor: staff_log (log_type 4), the staff member and the vehicle freed, vehicle_academy (logtype 3). */
-    public function unassignTrust(int $vehicleId, int $by): void
+    public function unassignTrust(int $vehicleId, int $by, ?int $expectedStaff = null): void
     {
-        DB::transaction(function () use ($vehicleId, $by) {
+        DB::transaction(function () use ($vehicleId, $by, $expectedStaff) {
+            // D6: staff row first, then the vehicle (assignTrust's order), so the two cannot deadlock
+            $onIt = $expectedStaff ?? (int) DB::table('vehicle')->where('vehicle_id', $vehicleId)->where('vehicle_type', 1)->value('conductor_id');
+            if ($onIt > 0) {
+                DB::table('staff')->where('staff_id', $onIt)->lockForUpdate()->first(['staff_id']);
+            }
             $vehicle = DB::table('vehicle')->where('vehicle_id', $vehicleId)->where('vehicle_type', 1)->lockForUpdate()->first();
             if ($vehicle === null || (int) $vehicle->conductor_id <= 0) {
                 throw new ConductorRefused('This vehicle has no conductor.');
+            }
+            // C3: only the staff member the user confirmed
+            if ($expectedStaff !== null && (int) $vehicle->conductor_id !== $expectedStaff) {
+                throw new ConductorRefused('Another conductor is on this vehicle now; nothing was changed.');
             }
             $staffId = (int) $vehicle->conductor_id;
             $now = now()->format('Y-m-d H:i:s');
