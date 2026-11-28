@@ -24,7 +24,12 @@ const loadLeaflet = async () => {
 };
 
 export function registerMap(Alpine) {
-    Alpine.data('mapView', (options = {}) => ({
+    // Options come from the element's data-options (JSON). Not as an x-data argument: for an array Blade's Js::from
+    // writes JSON.parse(…), a global that the CSP-safe Alpine refuses (security review S8).
+    Alpine.data('mapView', () => {
+        let options = {};
+
+        return {
         map: null,
         layer: null,
         observer: null,
@@ -32,6 +37,9 @@ export function registerMap(Alpine) {
         failed: false,
 
         async init() {
+            try {
+                options = JSON.parse(this.$el.dataset.options || '{}');
+            } catch (e) {}
             let L;
             try {
                 L = await loadLeaflet();
@@ -122,5 +130,6 @@ export function registerMap(Alpine) {
             this.$wire.set(options.latModel, String(round(latlng.lat)), false);
             this.$wire.set(options.lngModel, String(round(latlng.lng)));
         },
-    }));
+        };
+    });
 }

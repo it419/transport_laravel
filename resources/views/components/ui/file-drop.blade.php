@@ -4,15 +4,13 @@
     wire:model, so Livewire uploads exactly as with a plain input. Shows the chosen file's name and size.
     <x-ui.file-drop id="document" model="document" hint="PDF, up to 10 MB." :current="$currentFile" />
 --}}
-<div x-data="{ over: false, name: null, size: null,
-        pick(file) { this.name = file ? file.name : null; this.size = file ? (file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB') : null } }"
-     {{ $attributes->merge(['class' => 'space-y-2']) }}>
+<div x-data="fileDrop" {{ $attributes->merge(['class' => 'space-y-2']) }}>
     @if ($current)
         <p class="flex items-center gap-2 text-sm text-ink-muted"><x-ui.icon name="file-text" class="h-4 w-4" />Current file: <span class="font-medium text-ink">{{ $current }}</span></p>
     @endif
     <label for="{{ $id }}"
            @dragover.prevent="over = true" @dragleave.prevent="over = false"
-           @drop.prevent="over = false; if ($event.dataTransfer.files.length) { $refs.input.files = $event.dataTransfer.files; $refs.input.dispatchEvent(new Event('change', { bubbles: true })) }"
+           @drop.prevent="drop($event)"
            :class="over ? 'border-primary-500 bg-primary-50 dark:bg-primary-500/10' : 'border-line hover:border-line-strong hover:bg-surface-muted'"
            class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-7 text-center transition-colors">
         <span class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-muted text-ink-subtle ring-1 ring-line"><x-ui.icon name="upload" class="h-5 w-5" /></span>

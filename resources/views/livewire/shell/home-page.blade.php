@@ -119,7 +119,7 @@
         </div>
 
         {{-- Every management, by area, as light blocks with the area's colour. The filter matches names and page names. --}}
-        <div x-data="{ q: '', hit(s) { return s.includes(this.q.trim().toLowerCase()) }, any(el) { return [...el.querySelectorAll('[data-search]')].some(e => this.hit(e.dataset.search)) } }" class="space-y-5">
+        <div x-data="managementFilter" class="space-y-5">
             <div class="flex flex-wrap items-center gap-3">
                 <h2 class="text-lg font-semibold tracking-tight text-ink">Managements</h2>
                 <label class="relative ml-auto w-full sm:w-80">
@@ -175,7 +175,7 @@
         the area, icon and counts; the live figure as a gold card; the pages as tiles (searchable when there are many).
         Esc, the close button or a click on the page closes it; focus is kept inside while open and returns to the block.
     --}}
-    <div x-cloak x-show="open !== null" class="fixed inset-0 z-50" role="dialog" aria-modal="true" :aria-label="mod?.l" data-testid="module-sheet">
+    <div x-cloak x-show="open !== null" class="fixed inset-0 z-50" role="dialog" aria-modal="true" :aria-label="label" data-testid="module-sheet">
         <div x-show="open !== null" x-transition.opacity.duration.250ms data-testid="sheet-backdrop" class="absolute inset-0 bg-navy-950/50 backdrop-blur-[3px]" @click="close()"></div>
         <div x-show="open !== null" x-trap.noscroll.inert="open !== null"
              x-transition:enter="transition duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)]" x-transition:enter-start="translate-y-full opacity-60 sm:translate-x-[calc(100%+1rem)] sm:translate-y-0"
@@ -239,7 +239,7 @@
                         <div class="grid grid-cols-2 gap-2.5">
                             <template x-for="(page, i) in list" :key="page.u">
                                 <a :href="page.u" class="group relative flex min-h-[5.25rem] animate-fade-up flex-col justify-between gap-3 rounded-2xl bg-surface p-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.08)] ring-1 ring-line-strong transition hover:-translate-y-0.5 hover:shadow-[0_4px_12px_-2px_rgb(15_23_42/0.14)] hover:ring-gold-400/70"
-                                   :style="'animation-delay: ' + Math.min(i, 14) * 25 + 'ms; animation-duration: 0.45s'">
+                                   :style="delay(i)">
                                     <span class="flex items-start justify-between gap-2">
                                         <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl" :class="mod.t"><svg class="h-4 w-4" aria-hidden="true"><use :href="'#hi-' + mod.i"></use></svg></span>
                                         <x-ui.icon name="arrow-up-right" class="h-4 w-4 text-ink-subtle opacity-0 transition group-hover:opacity-100" />

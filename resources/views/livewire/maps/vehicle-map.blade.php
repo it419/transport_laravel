@@ -75,7 +75,7 @@
         </div>
 
         {{-- Add or remove a student on a stop (CI3's two boxes) --}}
-        <div class="grid gap-4 lg:grid-cols-2" x-data="{ addVehicle: '', addStop: '', addStudent: '', removeVehicle: '', removeAdm: '' }">
+        <div class="grid gap-4 lg:grid-cols-2" x-data="stopStudents">
             <x-ui.card title="Add a student to a stop" icon="users">
                 <div class="grid gap-3 sm:grid-cols-2">
                     <x-ui.field label="Vehicle" for="addVehicle" name="stop">
@@ -104,7 +104,7 @@
                     </x-ui.field>
                 </div>
                 <div class="mt-3 flex justify-end">
-                    <x-ui.button x-bind:disabled="!addVehicle || !addStop || !addStudent" x-on:click="$wire.addStudent(Number(addVehicle), Number(addStop), Number(addStudent))">Add student</x-ui.button>
+                    <x-ui.button x-bind:disabled="!addVehicle || !addStop || !addStudent" x-on:click="add()">Add student</x-ui.button>
                 </div>
             </x-ui.card>
 
@@ -119,7 +119,7 @@
                 </div>
                 <p class="mt-2 text-xs text-ink-subtle">If the student is the only one on their stop, the stop is removed from the route too (as in the old system).</p>
                 <div class="mt-3 flex justify-end">
-                    <x-ui.button variant="danger" x-bind:disabled="!removeVehicle || !removeAdm" x-on:click="if (confirm('Remove this student from the stop? If they are its only student, the stop is removed too.')) $wire.removeStudent(Number(removeVehicle), removeAdm)">Remove student</x-ui.button>
+                    <x-ui.button variant="danger" x-bind:disabled="!removeVehicle || !removeAdm" x-on:click="remove()">Remove student</x-ui.button>
                 </div>
             </x-ui.card>
         </div>

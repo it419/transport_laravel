@@ -68,6 +68,7 @@ deployment; `php artisan optimize:clear` undoes it.
 - [ ] `curl -sI https://<host>/<path>/up`: 200, `Server` without a version, no `X-Powered-By`, `Strict-Transport-Security`
       present.
 - [ ] `composer audit` and `npm audit --omit=dev`: no advisories.
+- [ ] `php artisan uploads:check`: uploads cannot be fetched without signing in (S3: the bucket blocks public access; local: the folder is outside the web root). Production refuses to start with local uploads inside a web root (S5). On 2026-11-28 the S3 bucket blocked public access but still had a public `s3:GetObject` policy statement for `Principal: *`, held off only by `RestrictPublicBuckets`: remove that statement in the AWS console.
 - [ ] Sign in with OTP once from a phone (the `otp_device` cookie then lets that device past the number-wide limits).
 
 ## Known, accepted for now

@@ -1,14 +1,7 @@
 @props(['onDark' => false])
 {{-- Light / dark switch. The choice is kept in localStorage; partials/head applies it before paint. --}}
 <button type="button"
-        x-data="{
-            dark: document.documentElement.classList.contains('dark'),
-            toggle() {
-                this.dark = ! this.dark;
-                document.documentElement.classList.toggle('dark', this.dark);
-                try { localStorage.setItem('theme', this.dark ? 'dark' : 'light'); } catch (e) {}
-            },
-        }"
+        x-data="themeToggle"
         @click="toggle()"
         :aria-label="dark ? 'Switch to light mode' : 'Switch to dark mode'"
         :title="dark ? 'Light mode' : 'Dark mode'"

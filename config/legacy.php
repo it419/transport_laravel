@@ -12,6 +12,10 @@ return [
     // `<name>.tc_devices`. Tests use a *_test copy made by testdb:prepare from tests/gps_schema.sql.
     'gps_database' => (string) env('LEGACY_GPS_DB', 'gps_platform'),
 
+    // Local uploads inside a web root are refused in production (security review S5, App\Support\UploadExposure). Set
+    // LEGACY_UPLOADS_NOT_SERVED=true only when the web server is set to refuse that folder.
+    'uploads_not_served' => (bool) env('LEGACY_UPLOADS_NOT_SERVED', false),
+
     'sso' => [
         // Shared with CI3's application/config/sso.php. At least 32 characters.
         'secret' => (string) env('SSO_SHARED_SECRET', ''),

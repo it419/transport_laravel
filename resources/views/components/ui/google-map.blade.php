@@ -10,9 +10,12 @@
 @php
     $key = (string) config('services.google_maps.key');
     $options = $key === '' ? [] : ['src' => 'https://maps.googleapis.com/maps/api/js?key='.rawurlencode($key).'&loading=async&v=weekly&libraries=geometry', 'zoom' => $zoom];
+    if ($key !== '') {
+        \App\Http\Middleware\SecurityHeaders::allowEvalForGoogleMaps(); // Google's script still needs 'unsafe-eval' (S8)
+    }
 @endphp
 <div {{ $attributes->merge(['class' => 'relative overflow-hidden rounded-lg border border-line bg-surface-muted']) }}
-     x-data="googleMap({{ \Illuminate\Support\Js::from($options) }})" data-gmap="{{ json_encode($data) }}">
+     x-data="googleMap" data-options="{{ json_encode($options) }}" data-gmap="{{ json_encode($data) }}">
     <div x-ref="canvas" wire:ignore class="{{ $height }} w-full" role="region" aria-label="{{ $label }}"></div>
     @if ($key === '')
         <p class="absolute inset-0 grid place-items-center p-4 text-center text-sm text-ink-muted">Google Maps is not set up (GOOGLE_MAPS_KEY). The list still shows every vehicle.</p>

@@ -69,7 +69,11 @@ const popup = (point) => {
 };
 
 export function registerGoogleMap(Alpine) {
-    Alpine.data('googleMap', (options = {}) => ({
+    // Options come from the element's data-options (JSON), not an x-data argument (see map.js: CSP-safe Alpine, S8).
+    Alpine.data('googleMap', () => {
+        let options = {};
+
+        return {
         map: null,
         maps: null,
         markers: new Map(),
@@ -82,6 +86,9 @@ export function registerGoogleMap(Alpine) {
         focused: null,
 
         async init() {
+            try {
+                options = JSON.parse(this.$el.dataset.options || '{}');
+            } catch (e) {}
             if (!options.src) {
                 return;
             }
@@ -190,5 +197,6 @@ export function registerGoogleMap(Alpine) {
                 this.open(String(id));
             }
         },
-    }));
+        };
+    });
 }

@@ -19,7 +19,7 @@
                     @if ($report->photo)
                         <a href="{{ route('parking.reports.photo', $report->park_id) }}" target="_blank" rel="noopener">
                             <img src="{{ route('parking.reports.photo', $report->park_id) }}" alt="Photo of where {{ $report->rc_number }} was parked" class="max-h-[28rem] w-full rounded-lg object-contain bg-surface-muted"
-                                 x-data x-on:error="$el.closest('a').replaceWith(Object.assign(document.createElement('p'), { className: 'text-sm text-ink-subtle', textContent: 'The photo could not be found in the upload folder.' }))">
+                                 x-data="missingPhoto" x-on:error="failed()">
                         </a>
                     @else
                         <p class="text-sm text-ink-subtle">No usable photo was sent with this report.</p>

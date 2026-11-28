@@ -1,5 +1,6 @@
 import { registerMap } from './map.js';
 import { registerGoogleMap } from './google-map.js';
+import { registerCspComponents } from './csp-components.js';
 
 /*
  * Alpine components for the shell. Alpine itself comes with Livewire; register before it starts.
@@ -8,6 +9,7 @@ document.addEventListener('alpine:init', () => {
     const Alpine = window.Alpine;
     registerMap(Alpine);
     registerGoogleMap(Alpine);
+    registerCspComponents(Alpine);
 
     // Sidebar: collapsed to an icon strip on large screens (remembered), slide-in drawer on small ones.
     // The choice is kept in a cookie so the server renders the right width (no resize on every page load).
@@ -88,6 +90,13 @@ document.addEventListener('alpine:init', () => {
         get ported() {
             return (this.mod?.p ?? []).filter((page) => page.p).length;
         },
+        get label() {
+            return this.mod?.l ?? '';
+        },
+        // each page tile fades in a little after the one before (at most 14 steps)
+        delay(i) {
+            return `animation-delay: ${Math.min(i, 14) * 25}ms; animation-duration: 0.45s`;
+        },
     }));
 
     // Every page as one flat list for the sidebar search, built the first time someone types.
@@ -144,9 +153,24 @@ document.addEventListener('alpine:init', () => {
             this.$refs.search?.select();
         },
 
+        // "focus-sidebar-search" arrives before the sidebar has opened: focus on the next tick
+        focusSoon() {
+            this.$nextTick(() => this.focusSearch());
+        },
+
         clear() {
             this.q = '';
             this.active = 0;
+        },
+
+        clearAndFocus() {
+            this.clear();
+            this.$refs.search?.focus();
+        },
+
+        // collapsing the sidebar on a large screen hides the search box: forget what was typed
+        clearWhenCollapsed(collapsed) {
+            if (collapsed && window.matchMedia('(min-width: 1024px)').matches) this.clear();
         },
 
         move(step) {

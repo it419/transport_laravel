@@ -19,19 +19,7 @@
     $invalid = $name && $errors->has($name);
 @endphp
 <div class="relative"
-     x-data="{
-        open: false,
-        active: 0,
-        options() { return [...this.$refs.list.querySelectorAll('[role=option]')] },
-        move(step) {
-            const options = this.options()
-            this.open = true
-            if (! options.length) return
-            this.active = (this.active + step + options.length) % options.length
-            options[this.active].scrollIntoView({ block: 'nearest' })
-        },
-        pick() { this.options()[this.active]?.click() },
-     }"
+     x-data="searchSelect"
      @click.outside="open = false"
      @keydown.escape.stop="open = false">
     <div class="relative">
@@ -42,7 +30,7 @@
                @if ($invalid) aria-invalid="true" @endif
                wire:model.live.debounce.250ms="{{ $search }}"
                placeholder="{{ $chosen ?? $placeholder }}"
-               @focus="open = true" @input="open = true; active = 0"
+               @focus="open = true" @input="typed()"
                @keydown.arrow-down.prevent="move(1)" @keydown.arrow-up.prevent="move(-1)"
                @keydown.enter.prevent="open && pick()" @keydown.tab="open = false"
                {{ $attributes->except('id')->class(['ui-control h-9 pl-8', 'placeholder:text-ink' => $chosen !== null]) }}>

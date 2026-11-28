@@ -6,18 +6,11 @@
     Tones: success, info, warning, danger. They close after 5 s (danger stays until closed).
 --}}
 @php($flash = session('toast'))
-<div x-data="{
-        toasts: [],
-        add(detail) {
-            const d = Array.isArray(detail) ? detail[0] : detail;
-            const toast = { id: Date.now() + Math.random(), message: d.message ?? String(d), tone: d.tone ?? 'info' };
-            this.toasts.push(toast);
-            if (toast.tone !== 'danger') setTimeout(() => this.remove(toast.id), 5000);
-        },
-        remove(id) { this.toasts = this.toasts.filter(t => t.id !== id); },
-     }"
+{{-- The flash travels as data-flash (JSON, escaped), not @js(): for an array @js writes JSON.parse(…), a global the
+     CSP-safe Alpine refuses. --}}
+<div x-data="toasts"
      @toast.window="add($event.detail)"
-     @if (is_array($flash)) x-init="add(@js($flash))" @endif
+     @if (is_array($flash)) data-flash="{{ json_encode($flash) }}" @endif
      class="pointer-events-none fixed inset-x-0 bottom-0 z-[70] flex flex-col items-center gap-2 p-4 sm:items-end"
      role="status" aria-live="polite">
     <template x-for="toast in toasts" :key="toast.id">

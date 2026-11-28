@@ -11,7 +11,10 @@ use Symfony\Component\HttpFoundation\Response;
  * Browser-side defences on every response (global middleware, so error pages get them too):
  * - Content-Security-Policy: scripts only from this app, Google Maps' own hosts and inline scripts carrying this
  *   request's nonce (Livewire and Vite read it through Vite::cspNonce(); the app's own inline scripts print it), so an
- *   injected <script> does not run. 'unsafe-eval' stays because Alpine evaluates its x- expressions with Function().
+ *   injected <script> does not run. No 'unsafe-eval': Alpine runs in Livewire's CSP-safe mode (config livewire.csp_safe),
+ *   so injected markup cannot run script through x- attributes either (security review S8). Only a page that loads
+ *   Google Maps gets 'unsafe-eval' back (Google's own guide still lists it): x-ui.google-map calls
+ *   allowEvalForGoogleMaps() while rendering.
  *   Styles allow inline (Alpine and Leaflet set style attributes). No plugins, no framing, no <base> hijack.
  * - No MIME sniffing, no framing (clickjacking), a strict referrer, no camera / microphone / payment.
  * - HSTS in production over HTTPS.
@@ -22,12 +25,20 @@ class SecurityHeaders
 
     private const GOOGLE_IMAGES = 'https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com';
 
+    private const EVAL_FOR_GOOGLE_MAPS = 'csp.eval_for_google_maps';
+
+    /** Called by x-ui.google-map while the page renders, when it loads Google's script: this page needs 'unsafe-eval'. */
+    public static function allowEvalForGoogleMaps(): void
+    {
+        request()->attributes->set(self::EVAL_FOR_GOOGLE_MAPS, true);
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $nonce = Vite::useCspNonce();
         $response = $next($request);
 
-        $response->headers->set('Content-Security-Policy', $this->policy($nonce));
+        $response->headers->set('Content-Security-Policy', $this->policy($nonce, (bool) $request->attributes->get(self::EVAL_FOR_GOOGLE_MAPS)));
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -40,14 +51,14 @@ class SecurityHeaders
         return $response;
     }
 
-    private function policy(string $nonce): string
+    private function policy(string $nonce, bool $googleMaps): string
     {
         $tiles = $this->origin((string) config('services.maps.tiles'));
         $hot = $this->hot();
 
         return implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' ".self::GOOGLE_SCRIPTS.$hot,
+            "script-src 'self' 'nonce-{$nonce}' ".($googleMaps ? "'unsafe-eval' " : '').self::GOOGLE_SCRIPTS.$hot,
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com".$hot,
             "img-src 'self' data: blob: ".self::GOOGLE_IMAGES.($tiles !== '' ? ' '.$tiles : ''),
             "font-src 'self' data: https://fonts.gstatic.com".$hot,

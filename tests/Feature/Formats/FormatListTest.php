@@ -88,7 +88,9 @@ it('renders the confirm dialog with valid JavaScript (no uncompiled Blade direct
     formatsSignIn('admin');
     Legacy::formatDocument();
 
+    // The modal knows its name; the confirm buttons inside it close it through its own state (CSP-safe Alpine, S8)
     $this->get(route('formats.index'))->assertOk()
         ->assertDontSee('@js(', false)
-        ->assertSee("\$dispatch('close-modal', 'deactivate-format')", false);
+        ->assertSee("x-data=\"modal('deactivate-format')\"", false)
+        ->assertSee('x-on:click="open = false"', false);
 });

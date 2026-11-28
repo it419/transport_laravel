@@ -4,11 +4,11 @@
 @endphp
 {{-- Unsaved changes: typed intervals (Alpine sees them first) or an "apply to all" (the server's $unsaved). --}}
 <div class="space-y-5"
-     x-data="{ typed: false, get dirty() { return this.typed || $wire.unsaved } }"
-     x-on:input="if ($event.target.closest('[data-intervals]')) typed = true"
-     x-on:schedule-clean.window="typed = false"
-     x-on:change.capture="if ($event.target.id === 'categoryId' && dirty && ! confirm('Your changes to this category are not saved. Switch category and lose them?')) { $event.stopImmediatePropagation(); $event.target.value = $wire.categoryId ?? '' }"
-     x-on:beforeunload.window="if (dirty) { $event.preventDefault(); $event.returnValue = '' }">
+     x-data="unsavedGuard('data-intervals')"
+     x-on:input="mark($event)"
+     x-on:schedule-clean.window="changed = false"
+     x-on:change.capture="switchCategory($event)"
+     x-on:beforeunload.window="leaving($event)">
     <x-ui.page-header :breadcrumbs="['Fleet' => null, 'Service Schedule' => null]" title="Service schedule"
                       description="How often each vehicle is serviced, greased and washed, in km and in days. The due lists count from the last bill of each kind.">
         @if ($canSave && $vehicles !== [])

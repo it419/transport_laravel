@@ -18,8 +18,8 @@
     ], fn ($v) => $v !== null);
     $data = ['points' => array_values($points), 'circle' => $circle, 'fit' => $fit];
 @endphp
-<div {{ $attributes->merge(['class' => 'relative overflow-hidden rounded-lg border border-line bg-surface-muted']) }} x-data="mapView({{ \Illuminate\Support\Js::from($options) }})"
-     data-map="{{ json_encode($data) }}">
+<div {{ $attributes->merge(['class' => 'relative overflow-hidden rounded-lg border border-line bg-surface-muted']) }} x-data="mapView"
+     data-options="{{ json_encode($options) }}" data-map="{{ json_encode($data) }}">
     <div x-ref="canvas" wire:ignore class="{{ $height }} w-full" role="region" aria-label="{{ $label }}"></div>
     <p x-show="failed" x-cloak class="absolute inset-0 grid place-items-center p-4 text-center text-sm text-ink-muted">The map could not be loaded. The coordinates are still shown on the page.</p>
     @if (! config('services.maps.tiles'))

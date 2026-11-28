@@ -16,7 +16,8 @@
         <div class="text-sm text-ink-muted">{{ $slot }}</div>
     </div>
     <x-slot:footer>
-        <x-ui.button variant="secondary" x-on:click="$dispatch('close-modal', {{ \Illuminate\Support\Js::from($name) }})">{{ $cancel }}</x-ui.button>
-        <x-ui.button :variant="$tone === 'danger' ? 'danger' : 'primary'" {{ $attributes }} x-on:click="$dispatch('close-modal', {{ \Illuminate\Support\Js::from($name) }})">{{ $confirm }}</x-ui.button>
+        {{-- Inside the modal: closing is its own `open` (no name to pass, nothing for the CSP-safe Alpine to refuse) --}}
+        <x-ui.button variant="secondary" x-on:click="open = false">{{ $cancel }}</x-ui.button>
+        <x-ui.button :variant="$tone === 'danger' ? 'danger' : 'primary'" {{ $attributes }} x-on:click="open = false">{{ $confirm }}</x-ui.button>
     </x-slot:footer>
 </x-ui.modal>

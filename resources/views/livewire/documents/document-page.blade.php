@@ -6,18 +6,18 @@
 @endphp
 {{-- Unsaved changes: changed selects (Alpine sees them first) or an "apply to all" (the server's $unsaved). --}}
 <div class="space-y-5"
-     x-data="{ changed: false, downloading: false, get dirty() { return this.changed || $wire.unsaved } }"
-     x-on:change="if ($event.target.closest('[data-paper]')) changed = true"
+     x-data="unsavedGuard('data-paper')"
+     x-on:change="mark($event)"
      x-on:documents-clean.window="changed = false"
-     x-on:change.capture="if ($event.target.id === 'categoryId' && dirty && ! confirm('Your changes to this category are not saved. Switch category and lose them?')) { $event.stopImmediatePropagation(); $event.target.value = $wire.categoryId ?? '' }"
-     x-on:beforeunload.window="if (dirty && ! downloading) { $event.preventDefault(); $event.returnValue = '' }">
+     x-on:change.capture="switchCategory($event)"
+     x-on:beforeunload.window="leaving($event)">
     <x-ui.page-header :breadcrumbs="['Office' => null, 'Document Management' => null, 'Vehicle documents' => null]" title="Vehicle documents"
                       description="Where each vehicle's RC, permit and fitness papers are. Choose a category, set the status of each paper, then save.">
         @if ($canIssued)
             <x-ui.button variant="secondary" icon="file-text" :href="route('documents.issued')">Papers issued out</x-ui.button>
         @endif
         @if ($canExport)
-            <x-ui.button variant="secondary" icon="file-text" :href="route('documents.export', array_filter(['category' => $categoryId]))" x-on:click="downloading = true; setTimeout(() => downloading = false, 2000)">Export CSV</x-ui.button>
+            <x-ui.button variant="secondary" icon="file-text" :href="route('documents.export', array_filter(['category' => $categoryId]))" x-on:click="download()">Export CSV</x-ui.button>
         @endif
         @if ($vehicles !== [])
             <x-ui.button icon="check" wire:click="save" wire:loading.attr="disabled" wire:target="save">Save documents</x-ui.button>

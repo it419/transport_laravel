@@ -21,7 +21,7 @@
 --}}
 <aside class="sb-scope group/sb fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-line bg-sidebar transition-[transform,width] duration-200 ease-out max-lg:-translate-x-full max-lg:shadow-2xl max-lg:data-[open=true]:translate-x-0 lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:w-64 lg:data-[collapsed=true]:w-16"
        data-collapsed="{{ $collapsed ? 'true' : 'false' }}" :data-open="drawer" :data-collapsed="collapsed" aria-label="Sidebar"
-       x-data="sidebarSearch" x-effect="if (collapsed && window.matchMedia('(min-width: 1024px)').matches) clear()">
+       x-data="sidebarSearch" x-effect="clearWhenCollapsed(collapsed)">
 
     {{-- Brand band: the logo is gold artwork made for a dark background --}}
     <div class="flex h-[4.5rem] shrink-0 items-center gap-2 bg-navy-950 px-4 dark:bg-canvas shadow-[inset_0_-2px_0_var(--color-gold-500)] lg:group-data-[collapsed=true]/sb:justify-center lg:group-data-[collapsed=true]/sb:px-0">
@@ -43,7 +43,7 @@
     </div>
 
     {{-- Search: filters the sidebar itself (no pop-up). Collapsed: an icon that opens the sidebar with the cursor in it. --}}
-    <div class="shrink-0 px-3 pb-1 pt-3 lg:group-data-[collapsed=true]/sb:px-2" @focus-sidebar-search.window="$nextTick(() => focusSearch())">
+    <div class="shrink-0 px-3 pb-1 pt-3 lg:group-data-[collapsed=true]/sb:px-2" @focus-sidebar-search.window="focusSoon()">
         <button type="button" @click="openSearch()" title="Search pages (Ctrl K)" aria-label="Search pages"
                 class="sb-row hidden w-full justify-center border border-line bg-surface text-ink-subtle shadow-soft hover:border-line-strong lg:group-data-[collapsed=true]/sb:flex">
             <x-ui.icon name="search" class="h-4 w-4" />
@@ -55,7 +55,7 @@
                    @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter.prevent="go()" @keydown.escape.prevent.stop="clear()"
                    class="h-9 w-full rounded-md border border-line bg-surface pl-8 pr-14 text-[13px] text-ink shadow-soft placeholder:text-ink-subtle hover:border-line-strong focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-400/30">
             <kbd x-show="! searching" class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line bg-sidebar px-1 font-sans text-[11px] font-medium leading-4 text-ink-subtle">Ctrl K</kbd>
-            <button x-cloak x-show="searching" type="button" @click="clear(); $refs.search.focus()" aria-label="Clear search"
+            <button x-cloak x-show="searching" type="button" @click="clearAndFocus()" aria-label="Clear search"
                     class="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-subtle hover:bg-sidebar-hover hover:text-ink">
                 <x-ui.icon name="x" class="h-3.5 w-3.5" />
             </button>
@@ -113,9 +113,9 @@
                 $tone = $tile($area['key']);
                 $dot = \App\Shell\MenuArea::tone($area['key'])['dot'];
             @endphp
-            <div class="relative" x-data="{ fly: false }"
+            <div class="relative" x-data="flyout"
                  @mouseenter="fly = collapsed" @mouseleave="fly = false"
-                 @focusin="fly = collapsed" @focusout="if (! $el.contains($event.relatedTarget)) fly = false"
+                 @focusin="fly = collapsed" @focusout="leave($event)"
                  @keydown.escape="fly = false">
                 {{-- Expanded --}}
                 <div class="lg:group-data-[collapsed=true]/sb:hidden">

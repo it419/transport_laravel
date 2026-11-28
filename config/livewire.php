@@ -25,4 +25,11 @@ return [
         'max_upload_time' => 5,
         'cleanup' => true,
     ],
+
+    /*
+    | Alpine in its CSP-safe build: no eval, so the CSP needs no 'unsafe-eval' (security review S8). Its parser takes one
+    | expression per attribute; logic lives in Alpine.data components (resources/js/csp-components.js).
+    | tests/Feature/Security/CspSafeAlpineTest.php keeps the views within what it accepts.
+    */
+    'csp_safe' => true,
 ];

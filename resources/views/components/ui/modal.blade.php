@@ -5,9 +5,9 @@
     From Livewire: $this->dispatch('open-modal', 'name'). Livewire sends the name as ['name'], Alpine as 'name';
     both (and {name: 'name'}) are accepted.
 --}}
-<div x-data="{ open: false, is(d) { return (Array.isArray(d) ? d[0] : (d !== null && typeof d === 'object' ? d.name : d)) === @js($name) } }"
-     @open-modal.window="if (is($event.detail)) { open = true; $nextTick(() => $refs.panel.querySelector('[autofocus], input, select, textarea, button')?.focus()) }"
-     @close-modal.window="if (is($event.detail)) open = false"
+<div x-data="modal(@js($name))"
+     @open-modal.window="show($event)"
+     @close-modal.window="hide($event)"
      @keydown.escape.window="open = false">
     <div x-cloak x-show="open" class="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="modal-{{ $name }}-title">
         <div x-show="open" x-transition.opacity class="absolute inset-0 bg-navy-950/40 dark:bg-black/60" @click="open = false"></div>

@@ -61,5 +61,8 @@ class AppServiceProvider extends ServiceProvider
                 ? $permissions->allows((int) $user->getAuthIdentifier(), $user->legacyRoleId(), $menu)
                 : $permissions->allowsInGroup((int) $user->getAuthIdentifier(), $user->legacyRoleId(), $menu, $group);
         });
+
+        // Production does not start with uploads in a folder the web server serves (security review S5).
+        \App\Support\UploadExposure::guard();
     }
 }

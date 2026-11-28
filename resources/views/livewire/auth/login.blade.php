@@ -93,28 +93,7 @@
                 </div>
             @else
                 <div wire:key="step-code" class="space-y-4 animate-step-in"
-                     x-data="{
-                        code: '',
-                        focused: false,
-                        sentFor: null,
-                        left: 30,
-                        timer: null,
-                        countdown() {
-                            clearInterval(this.timer);
-                            this.left = 30;
-                            this.timer = setInterval(() => { if (this.left > 0) this.left--; else clearInterval(this.timer); }, 1000);
-                        },
-                        type(e) {
-                            this.code = e.target.value.replace(/\D/g, '').slice(0, 6);
-                            e.target.value = this.code;
-                            this.$wire.otp = this.code;
-                            if (this.code.length === 6 && this.sentFor !== this.code) {
-                                this.sentFor = this.code;
-                                this.$wire.verify();
-                            }
-                        },
-                     }"
-                     x-init="countdown(); $nextTick(() => $refs.otp.focus())"
+                     x-data="otpCode"
                      @otp-sent.window="countdown()">
                     {{-- Signs in by itself once all six digits are in (once per code, so Enter cannot double-submit it) --}}
                     <div class="flex items-center justify-between gap-3 text-sm">
@@ -160,7 +139,7 @@
                     <div class="text-center text-sm">
                         <button type="button" wire:click="sendOtp" wire:loading.attr="disabled" wire:target="sendOtp" :disabled="left > 0"
                                 class="font-medium text-gold-300 transition-colors hover:text-gold-200 disabled:cursor-not-allowed disabled:text-zinc-500">
-                            <span wire:loading.remove wire:target="sendOtp" x-text="left > 0 ? `Resend code in 0:${String(left).padStart(2, '0')}` : 'Resend code'">Resend code</span>
+                            <span wire:loading.remove wire:target="sendOtp" x-text="resendLabel">Resend code</span>
                             <span wire:loading wire:target="sendOtp">Sending…</span>
                         </button>
                     </div>

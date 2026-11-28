@@ -37,6 +37,8 @@ Every fix below has a failing test first (TDD). Server settings were changed but
 | S19 | fixed (2026-11-27, owner's choice) | `.zip` removed from bulk WhatsApp (`BulkMessages::TYPES`): its contents cannot be checked. |
 | S9 | kept (owner's decision, 2026-11-27) | One web address for CI3 and Laravel while CI3 is in use; revisit when CI3 is retired. |
 | S22 | known | Grouped-slug data model (CI3). |
+| S8 | fixed (2026-11-28, owner's choice) | No `'unsafe-eval'`: `livewire.csp_safe` on; inline Alpine logic moved to `resources/js/csp-components.js` (14 views, 0 left; guard `CspSafeAlpineTest`, every page in a browser `CspSafePagesTest`); map options via `data-options`; only pages loading Google Maps keep `'unsafe-eval'` (`SecurityHeaders::allowEvalForGoogleMaps`). Full suite on the combined tree: 1,987/1,988, the one failure (FormatListTest's old confirm markup) fixed. |
+| S5 | fixed (2026-11-28) | `App\Support\UploadExposure`: production refuses local uploads inside a web root (`LEGACY_UPLOADS_NOT_SERVED` to override); `php artisan uploads:check` reads the S3 bucket's public-access settings (read-only). Live bucket on 2026-11-28: public access blocked (anonymous HEAD on a real upload: 403), but a leftover public `GetObject` policy for `*` is held off only by `RestrictPublicBuckets`: **owner** to remove that statement in AWS. |
 | S23 league/csv | pending | `composer update league/csv`, coordinated with the other session. |
 | P5–P8, P10–P12 | next | Re-measure after the restarts (OPcache + 1 GB pool change these numbers), then fix the remaining slow pages. |
 
@@ -133,3 +135,26 @@ owner kept CI3's behaviour for the same question on advances and tasks (S11, S12
 page 403 and hidden), M3 (no reject after approval, no inspector take-back), M6 (a changed battery waits for approval),
 M5, M7–M13, and M14 (security log wording). M4 left as CI3. Generators, Seats, Assets, Battery and Security tests:
 167/167 on an independent run.
+
+## Conductor Management (#26), read-only review of 2026-11-28
+
+Committed in 1a6bfa4. No critical or high finding: permission and academy scope re-checked on every request, ids locked,
+contract assignment checks the conductor the user saw, approvals and continue requests locked and applied once, files and
+CSV safe, SQL bound, CSP-safe Alpine. Owner of the code: the module session.
+
+| # | Sev. | Finding | Where | Confidence |
+|---|---|---|---|---|
+| C1 | Medium | **An approved conductor can be edited (Aadhaar, name, documents, academy) and stays "Approved"**, with no record of the change. | `Services/Conductor/Conductors.php:39-51`, `Livewire/Conductor/ConductorForm.php` | Confirmed (re-checked); CI3 the same |
+| C2 | Med/Low | One person can raise a continue request and approve it (admin, `office_staff_type_2` are in both role lists). | `Livewire/Conductor/ConductorAccess.php:18-20`, `Services/Conductor/ConductorApprovals.php:19-38` | Confirmed; CI3 the same |
+| C3 | Low | Trust "Take off" removes whoever is on the vehicle at commit time, not the conductor confirmed; trust assignments are not logged. | `Services/Conductor/ConductorAssignments.php:70-102`, `Livewire/Conductor/AssignTrust.php:62-76` | Confirmed (race not run) |
+| C4 | Low | A conductor's academy can be edited while a Replace-mode continue request is pending; approval then does not re-check the academy. | `Services/Continue/ContinueRequests.php:247-257`, `Conductors.php:49` | Plausible |
+| C5 | Low | Two continue requests can reserve the same vehicle or replaced conductor (plain read); the second then cannot be approved until cancelled. | `ContinueRequests.php:184-193, 355-362` | Plausible; fails closed |
+| C6 | Low | "One Aadhaar once" is an exact text match: an Aadhaar saved with spaces (137 rows do not fit the 12-digit rule) does not match its digits-only form. | `Conductors.php:91-96` | Confirmed (formats of the 137 not checked) |
+| C7 | Low | The list shows full Aadhaar and mobile numbers to anyone with the list slug, without `view_conductor`. | `conductor-list.blade.php:55`, `Queries/Conductor/ConductorQuery.php:47-50` | Confirmed; CI3 the same |
+| C8 | Low | The continue form accepts the Aadhaar document as an image; add/edit take PDF only. | `Livewire/Conductor/ContinueForm.php:76-78` | Confirmed |
+| C9 | Low | Re-approval clears the previous conductor's `assign_conductor` flag even if he is on a vehicle again (CI3's assign list reads it). | `ConductorApprovals.php:30-32` | Plausible; CI3 the same |
+
+**Owner's decisions (2026-11-28):** fixed by the module session. C1: editing an approved conductor sends it back to
+"not approved", and the change is recorded. C2: the person who raised a continue request cannot approve it (a second
+person approves). C7: kept as CI3 (full Aadhaar and mobile in the list). The lows (C3–C6, C8, C9) at the module
+session's judgement.
