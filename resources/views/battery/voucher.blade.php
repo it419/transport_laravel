@@ -62,7 +62,7 @@
                         @endif
                     </p>
                 @else
-                    <p class="text-sm text-ink-muted">The battery record is no longer there.</p>
+                    <p class="text-sm text-ink-muted">Not shown: the battery is no longer there, or it is now on a vehicle outside your academies.</p>
                 @endif
             </section>
         </div>

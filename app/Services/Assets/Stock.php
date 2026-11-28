@@ -28,7 +28,13 @@ class Stock
 
     private const ACTION = ['receive' => 1, 'scrap' => 2, 'shift' => 3];
 
-    private const LOCK_SECONDS = 30;
+    /** M10: how long a held academy lock lasts (longer than any import) and how long a writer waits for it. */
+    private const LOCK_SECONDS = 300;
+
+    private const WAIT_SECONDS = 30;
+
+    /** M9: the most an academy's row may hold (the history's balance is a whole-number column; the forms allow this much per move). */
+    public const MAX_BALANCE = 9999999.99;
 
     private const ATTEMPTS = 3;
 
@@ -67,6 +73,10 @@ class Stock
             $moved = $this->moved($id);
             if ($moved && abs(round($quantity, 2) - round((float) $row->quantity, 2)) > 0.001) {
                 throw new StockRefused('This stock has moved since it was added; change its quantity with Receive, Scrap or Shift.');
+            }
+            // M7: its history belongs to this academy and asset
+            if ($moved && ((int) $f['academy_id'] !== (int) $row->academy_id || (int) $f['asset_id'] !== (int) $row->asset_id || (int) $f['asset_type_id'] !== (int) $row->asset_type_id)) {
+                throw new StockRefused('This stock has moved since it was added, so its academy and asset stay; use Shift to move it to another academy.');
             }
             DB::table('asset_inventory')->where('asset_inventory_id', $id)->update([
                 'academy_id' => (int) $f['academy_id'], 'asset_type_id' => (int) $f['asset_type_id'], 'asset_id' => (int) $f['asset_id'],
@@ -146,12 +156,14 @@ class Stock
                 throw new StockRefused('There are only '.self::show($opening).' in stock; '.($action === 'scrap' ? 'scrap' : 'shift').' at most that.');
             }
             $balance = round($action === 'receive' ? $opening + $quantity : $opening - $quantity, 2);
+            self::refuseOverMax($balance);
             $fromLine = $this->line($id, (int) $row->academy_id, $code, $opening, $quantity, $balance, $cost, trim($remarks), $date, $by);
             DB::table('asset_inventory')->where('asset_inventory_id', $id)->update(['quantity' => $balance, 'cost' => trim($cost)]);
 
             if ($action === 'shift') {
                 $fromName = $this->query->academyNames([(int) $row->academy_id])[(int) $row->academy_id] ?? 'another academy';
-                [$toStock, $toLine] = $this->addTo($toAcademy, (int) $row->asset_type_id, (int) $row->asset_id, $quantity, $cost, 'Shifted from '.$fromName, $date, $by, '');
+                // M5: a shift keeps the receiving row's own cost
+                [$toStock, $toLine] = $this->addTo($toAcademy, (int) $row->asset_type_id, (int) $row->asset_id, $quantity, $cost, 'Shifted from '.$fromName, $date, $by, '', keepCost: true);
                 DB::table(self::TRANSFERS)->insert([
                     'asset_id' => (int) $row->asset_id, 'from_academy_id' => (int) $row->academy_id, 'to_academy_id' => $toAcademy,
                     'from_stock_id' => $id, 'to_stock_id' => $toStock, 'from_history_id' => $fromLine, 'to_history_id' => $toLine,
@@ -169,7 +181,7 @@ class Stock
     }
 
     /** @return array{0: int, 1: int} the stock row and the new history line */
-    private function addTo(int $academy, int $type, int $asset, float $quantity, string $cost, string $remarks, ?string $date, int $by, string $room): array
+    private function addTo(int $academy, int $type, int $asset, float $quantity, string $cost, string $remarks, ?string $date, int $by, string $room, bool $keepCost = false): array
     {
         // a plain read under the academy lock, then the row locked by its id (never a table-wide scan lock)
         $found = DB::table('asset_inventory')->where('academy_id', $academy)->where('asset_id', $asset)->where('status', 1)
@@ -177,6 +189,10 @@ class Stock
         $row = $found === null ? null : DB::table('asset_inventory')->where('asset_inventory_id', (int) $found)->lockForUpdate()->first();
         $opening = $row ? (float) $row->quantity : 0.0;
         $balance = round($opening + $quantity, 2);
+        self::refuseOverMax($balance);
+        if ($row !== null && $keepCost) {
+            $cost = (string) $row->cost;
+        }
         if ($row === null) {
             $stock = (int) DB::table('asset_inventory')->insertGetId([
                 'academy_id' => $academy, 'asset_type_id' => $type, 'asset_id' => $asset, 'asset_unit_id' => 0, 'room' => $room, 'quantity' => $balance,
@@ -188,6 +204,13 @@ class Stock
         }
 
         return [$stock, $this->line($stock, $academy, 1, $opening, $quantity, $balance, $cost, $remarks, $date, $by)];
+    }
+
+    private static function refuseOverMax(float $balance): void
+    {
+        if ($balance > self::MAX_BALANCE) {
+            throw new StockRefused('That would take the stock above 9,999,999.99, the most a row can hold.');
+        }
     }
 
     private function line(int $stock, int $academy, int $action, float $opening, float $value, float $balance, string $cost, string $remarks, ?string $date, int $by): int
@@ -212,7 +235,7 @@ class Stock
         try {
             foreach ($ids as $academy) {
                 $lock = Cache::lock('asset-stock:'.$academy, self::LOCK_SECONDS);
-                $lock->block(self::LOCK_SECONDS);
+                $lock->block(self::WAIT_SECONDS);
                 $held[] = $lock;
             }
 

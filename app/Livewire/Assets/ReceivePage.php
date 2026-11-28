@@ -80,6 +80,9 @@ class ReceivePage extends Component
             'lines' => ['required', 'array', 'min:1', 'max:'.self::MAX_LINES],
             'lines.*' => ['array'],
         ];
+        if (count($this->lines) > self::MAX_LINES) {
+            return $rules; // M8: refused by the line limit before any line is looked up
+        }
         foreach ($this->lines as $i => $line) {
             if (! is_array($line)) {
                 continue; // refused by lines.*

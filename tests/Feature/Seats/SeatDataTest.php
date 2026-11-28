@@ -56,7 +56,7 @@ it('adds a limit in CI3\'s shape, one per academy, and edits it', function () {
     expect(fn () => $this->limits->save('conductor', null, ['zone_id' => $this->north, 'academy_id' => $this->baru, 'max_conductor_allowed' => '3']))
         ->toThrow(SeatRefused::class, 'already');
 
-    $this->limits->save('vehicle', $this->baruLimit, ['zone_id' => $this->north, 'academy_id' => $this->baru, 'max_vehicle_allowed' => '5', 'max_seat_allowed' => '200']);
+    $this->limits->save('vehicle', $this->baruLimit, ['zone_id' => $this->north, 'academy_id' => $this->baru, 'max_vehicle_allowed' => '5', 'max_seat_allowed' => '200'], byAdmin: true); // it is approved: M2
     expect(DB::table('academy_vehicle_seat_max_count')->where('vehicle_seat_control_id', $this->baruLimit)->first())->max_vehicle_allowed->toEqual(5)->max_seat_allowed->toEqual(200)
         ->and(fn () => $this->limits->save('vehicle', $this->cheemaLimit, ['zone_id' => $this->north, 'academy_id' => $this->baru, 'max_vehicle_allowed' => '1', 'max_seat_allowed' => '1']))
         ->toThrow(SeatRefused::class, 'already');

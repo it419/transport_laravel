@@ -5,6 +5,8 @@ namespace App\Livewire\Seats;
 use App\Livewire\Concerns\ReauthorizesOnUpdate;
 use App\Queries\Seats\SeatQuery;
 use App\Services\Seats\SeatLimits;
+use App\Services\Seats\SeatRefused;
+use Illuminate\Database\RecordNotFoundException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -72,7 +74,7 @@ class LimitList extends Component
     public function confirmDelete(int $id): void
     {
         SeatAccess::authorize($this->kind, 'edit');
-        $this->row($id);
+        abort_unless(SeatLimits::editable($this->row($id), SeatAccess::isAdmin()), 403); // M2
         $this->pendingId = $id;
         $this->dispatch('open-modal', 'limit-delete');
     }
@@ -81,7 +83,16 @@ class LimitList extends Component
     {
         SeatAccess::authorize($this->kind, 'edit');
         $this->row($this->pendingId ?? abort(404));
-        $limits->delete($this->kind, $this->pendingId);
+        try {
+            $limits->delete($this->kind, $this->pendingId, SeatAccess::isAdmin());
+        } catch (SeatRefused $e) {
+            $this->pendingId = null;
+            $this->dispatch('toast', message: $e->getMessage(), tone: 'danger');
+
+            return;
+        } catch (RecordNotFoundException) {
+            abort(404);
+        }
         $this->pendingId = null;
         $this->dispatch('toast', message: 'Limit deleted.', tone: 'success');
     }

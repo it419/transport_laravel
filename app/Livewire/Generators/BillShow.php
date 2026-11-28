@@ -35,6 +35,10 @@ class BillShow extends Component
     #[Locked]
     public bool $pendingApprove = true;
 
+    /** M1: the bill as it was when this page opened (BillApprovals::version); approving a changed bill is refused. */
+    #[Locked]
+    public string $seenVersion = '';
+
     public string $remarks = '';
 
     protected function authorizeAccess(): void
@@ -47,6 +51,7 @@ class BillShow extends Component
     {
         $this->billId = $bill;
         $this->authorizeAccess();
+        $this->seenVersion = app(BillApprovals::class)->version($bill);
     }
 
     private function bill(): object
@@ -67,7 +72,8 @@ class BillShow extends Component
     {
         abort_unless(GeneratorAccess::mayMaintain(), 403);
         $b = $this->bill();
-        abort_unless((int) $b->approved_by_inspactor === 1 && (int) $b->approved_by_maintenance !== ($approve ? 1 : 2), 403);
+        // M3: maintenance approval is final
+        abort_unless((int) $b->approved_by_inspactor === 1 && (int) $b->approved_by_maintenance !== 1 && (int) $b->approved_by_maintenance !== ($approve ? 1 : 2), 403);
         [$this->pendingStep, $this->pendingApprove] = ['maintenance', $approve];
         $this->remarks = '';
         $this->resetErrorBag();
@@ -87,11 +93,14 @@ class BillShow extends Component
         }
         try {
             $step === 'inspector'
-                ? $approvals->inspector($this->billId, $this->pendingApprove, (int) auth()->id())
+                ? $approvals->inspector($this->billId, $this->pendingApprove, (int) auth()->id(), $this->seenVersion)
                 : $approvals->maintenance($this->billId, $this->pendingApprove, $this->remarks, (int) auth()->id());
         } catch (GeneratorRefused $e) {
             $this->pendingStep = null;
+            $this->dispatch('close-modal', 'bill-decision');
             $this->dispatch('toast', message: $e->getMessage(), tone: 'danger');
+            // the page now shows the bill as it is; approving again is checked against what is shown
+            $this->seenVersion = $approvals->version($this->billId);
 
             return;
         } catch (RecordNotFoundException) {

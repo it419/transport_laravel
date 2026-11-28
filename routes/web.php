@@ -272,6 +272,21 @@ Route::middleware(['auth', RecordModuleVisit::class])->group(function () {
         }
     });
 
+    // Conductor Management (ported from CI3 Conductor + its continue process, docs/superpowers/plans/2026-11-27-conductor.md)
+    Route::prefix('conductors')->name('conductor.')->group(function () {
+        Route::livewire('/', App\Livewire\Conductor\ConductorList::class)->defaults('status', 'active')->name('index');
+        Route::livewire('/discontinued', App\Livewire\Conductor\ConductorList::class)->defaults('status', 'discontinued')->name('discontinued');
+        Route::livewire('/create', App\Livewire\Conductor\ConductorForm::class)->name('create');
+        Route::get('/export.csv', [App\Http\Controllers\Conductor\ConductorFiles::class, 'csv'])->name('export');
+        Route::livewire('/assign', App\Livewire\Conductor\AssignContract::class)->name('assign');
+        Route::livewire('/assign-trust', App\Livewire\Conductor\AssignTrust::class)->name('assign-trust');
+        Route::livewire('/{id}/edit', App\Livewire\Conductor\ConductorForm::class)->whereNumber('id')->name('edit');
+        Route::livewire('/{id}/continue', App\Livewire\Conductor\ContinueForm::class)->whereNumber('id')->name('continue');
+        Route::get('/{conductor}/documents/{kind}', [App\Http\Controllers\Conductor\ConductorFiles::class, 'document'])->whereNumber('conductor')
+            ->whereIn('kind', array_keys(App\Services\Continue\ContinueRequests::TYPES['conductor']['documents']))->name('document');
+        Route::livewire('/{id}', App\Livewire\Conductor\ConductorShow::class)->whereNumber('id')->name('show');
+    });
+
     // Battery Management (ported from CI3 Battery, docs/superpowers/plans/2026-11-27-battery.md)
     Route::prefix('batteries')->name('battery.')->group(function () {
         foreach (['make' => 'makes', 'model' => 'models'] as $kind => $path) {

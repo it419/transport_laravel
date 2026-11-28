@@ -281,6 +281,13 @@ class MigrationCheck extends Command
                 $paths[] = "/seats/{$path}/{$id}/edit";
             }
         }
+        array_push($paths, '/conductors', '/conductors?assigned=no', '/conductors/discontinued', '/conductors/create', '/conductors/assign', '/conductors/assign-trust');
+        if ($id = DB::table('conductor')->where('status', 1)->max('conductor_id')) {
+            array_push($paths, "/conductors/{$id}", "/conductors/{$id}/edit");
+        }
+        if ($id = DB::table('conductor')->where('status', 0)->where(fn ($q) => $q->whereNull('is_deleted')->orWhere('is_deleted', 0))->max('conductor_id')) {
+            array_push($paths, "/conductors/{$id}", "/conductors/{$id}/continue");
+        }
         array_push($paths, '/batteries', '/batteries/create', '/batteries?doubles=1', '/batteries/print', '/batteries/changes', '/batteries/verification',
             '/batteries/verification?verdict=different', '/batteries/old', '/batteries/old?band=3y', '/batteries/old?band=undated',
             '/batteries/makes', '/batteries/makes/create', '/batteries/models', '/batteries/models/create');

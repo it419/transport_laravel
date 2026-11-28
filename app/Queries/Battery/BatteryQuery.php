@@ -219,7 +219,8 @@ class BatteryQuery
         }
         $after = fn ($q) => $q->where('l.created_at', '>', $old->created_at)->orWhere(fn ($w) => $w->where('l.created_at', $old->created_at)->where('l.id', '>', $old->id));
         $next = $this->log()->where('l.battery_id', $old->battery_id)->where($after)->orderBy('l.created_at')->orderBy('l.id')->first();
-        $current = $next === null ? $this->batteries(null)->where('b.battery_id', $old->battery_id)->first() : null;
+        // M11: the battery as it is now, only when it is still in the user's academies
+        $current = $next === null ? $this->batteries($academies)->where('b.battery_id', $old->battery_id)->first() : null;
 
         return [
             'old' => $old,

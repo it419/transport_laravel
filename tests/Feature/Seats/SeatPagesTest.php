@@ -38,6 +38,7 @@ function seatSignIn(string $role, int $group, array $slugs, array $academies = [
 }
 
 it('lists the limits of the user\'s academies, with edit for the edit slug and no approve switch for non-admins', function () {
+    DB::table('academy_vehicle_seat_max_count')->update(['approve' => 0]); // M2: inspectors edit only limits not yet approved
     seatSignIn('inspactor', 31, ['vehicle_seat_control', 'update_vehicle_seat_control'], [$this->baru]);
 
     Livewire::test(LimitList::class, ['kind' => 'vehicle'])->assertSee('Baru Sahib')->assertDontSee('Cheema')
@@ -70,6 +71,7 @@ it('adds a limit for one of the user\'s academies of the chosen zone, one per ac
 });
 
 it('edits and deletes a limit with the edit slug; another academy\'s limit is not found', function () {
+    DB::table('academy_vehicle_seat_max_count')->update(['approve' => 0]); // M2: inspectors edit only limits not yet approved
     seatSignIn('inspactor', 31, ['vehicle_seat_control', 'update_vehicle_seat_control'], [$this->baru]);
 
     Livewire::test(LimitForm::class, ['kind' => 'vehicle', 'id' => $this->baruLimit])->assertSet('limits.max_vehicle_allowed', '1')

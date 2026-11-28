@@ -15,12 +15,36 @@ class BillApprovals
 {
     public const LOG = 'lv_generator_bill_approvals';
 
-    public function inspector(int $id, bool $approve, int $by): void
+    /** Columns a decision writes: they are not part of what the approver saw (version()). */
+    private const DECISION_COLUMNS = ['approved_by_inspactor', 'ins_app_dates', 'ins_app_id', 'approved_by_maintenance', 'description',
+        'approved_by_maintanence_date', 'updated_at'];
+
+    /**
+     * M1 (owner, 2026-11-27): a fingerprint of the bill and its lines as the approver sees them. CI3's own edits may not
+     * touch updated_at, so the content is compared, not the time.
+     */
+    public function version(int $id): string
     {
-        DB::transaction(function () use ($id, $approve, $by) {
+        $bill = (array) (DB::table('generator_bill')->where('id', $id)->first() ?? throw new RecordNotFoundException);
+        $lines = DB::table('generator_bill_material')->where('generator_bill_id', $id)->orderBy('id')->get()
+            ->map(fn ($l) => array_diff_key((array) $l, ['updated_at' => 1]))->all();
+
+        return sha1(json_encode([array_diff_key($bill, array_flip(self::DECISION_COLUMNS)), $lines]));
+    }
+
+    /** @param string|null $seen version() when the approver opened the bill: an approval is refused if it changed since */
+    public function inspector(int $id, bool $approve, int $by, ?string $seen = null): void
+    {
+        DB::transaction(function () use ($id, $approve, $by, $seen) {
             $bill = $this->lock($id);
             if ($approve && (int) $bill->approved_by_inspactor === 1) {
                 throw new GeneratorRefused('The inspector has already approved this bill.');
+            }
+            if ($approve && $seen !== null) {
+                DB::table('generator_bill_material')->where('generator_bill_id', $id)->lockForUpdate()->get(['id']);
+                if (! hash_equals($this->version($id), $seen)) {
+                    throw new GeneratorRefused('The bill changed since you opened it. Look at it again before approving.');
+                }
             }
             if (! $approve && (int) $bill->approved_by_maintenance === 1) {
                 throw new GeneratorRefused('The inspector\'s approval stays: maintenance has approved this bill.');
@@ -42,6 +66,10 @@ class BillApprovals
             $bill = $this->lock($id);
             if ((int) $bill->approved_by_inspactor !== 1) {
                 throw new GeneratorRefused('The inspector has to approve this bill first.');
+            }
+            // M3 (owner, 2026-11-27): maintenance approval is final; a rejected bill can still be approved
+            if ((int) $bill->approved_by_maintenance === 1) {
+                throw new GeneratorRefused('Maintenance approval is final: this bill can no longer be rejected.');
             }
             if ((int) $bill->approved_by_maintenance === ($approve ? 1 : 2)) {
                 throw new GeneratorRefused($approve ? 'Maintenance has already approved this bill.' : 'Maintenance has already rejected this bill.');

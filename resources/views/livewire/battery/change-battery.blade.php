@@ -57,7 +57,7 @@
                 <ul class="list-disc space-y-1 pl-4 text-sm text-ink-muted">
                     <li>The battery fitted now, with its document, is kept in the history with your name and the reason.</li>
                     <li>A voucher for the change can be printed from the battery's page.</li>
-                    <li>The approval stays as it is, as in the old system.</li>
+                    <li>The new battery waits for approval, even if the old one was approved.</li>
                 </ul>
             </x-ui.card>
         </x-slot:aside>

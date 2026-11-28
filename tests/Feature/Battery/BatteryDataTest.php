@@ -119,7 +119,7 @@ it('changes a battery: the old values go to the log in CI3\'s shape, the battery
         ->old_created_by->toEqual(1)->old_added_date->toBe('2026-01-01 10:00:00')->old_status->toEqual(1)->created_by->toEqual(88)->remarks->toBe('');
     expect(DB::table('battery')->where('battery_id', $this->vanBattery)->first())
         ->vehicle_id->toEqual($this->van)->battery_model_id->toEqual($this->m100)->odo_meter->toBe('9000')->battery_serial_number->toBe('EX-NEW')
-        ->battery_document->toBe('')->created_by->toEqual(88)->added_date->toBe('2026-11-27 10:00:00')->battery_approval_status->toEqual(1);
+        ->battery_document->toBe('')->created_by->toEqual(88)->added_date->toBe('2026-11-27 10:00:00')->battery_approval_status->toEqual(0); // M6 (owner, 2026-11-27): a changed battery waits for approval again
 });
 
 it('asks a reason when the old battery is less than 1.5 years old, and changes only an active battery', function () {

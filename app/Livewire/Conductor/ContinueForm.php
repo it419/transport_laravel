@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Livewire\Conductor;
+
+use App\Livewire\Concerns\ReauthorizesOnUpdate;
+use App\Queries\Conductor\ConductorQuery;
+use App\Rules\AllowedDocument;
+use App\Rules\StorableText;
+use App\Services\Continue\ContinueRefused;
+use App\Services\Continue\ContinueRequests;
+use App\Support\LegacyUploads;
+use Illuminate\Support\Facades\Cache;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use Throwable;
+
+/**
+ * Continue a discontinued conductor (CI3 continueprocess/form/conductor + save; CN1): why and when he left, New (a free
+ * vehicle of his academy) or Replace (an approved conductor on a vehicle there), remarks and all five documents (the
+ * photo JPG / PNG only). He is back at once, waiting for approval; the vehicle is assigned when he is approved.
+ */
+#[Layout('layouts.app')]
+class ContinueForm extends Component
+{
+    use ReauthorizesOnUpdate;
+    use WithFileUploads;
+
+    #[Locked]
+    public int $conductorId;
+
+    public string $mode = 'new';
+
+    public ?int $target = null;
+
+    public string $remarks = '';
+
+    /** @var array<string, mixed> document column => upload */
+    public array $documents = [];
+
+    protected function authorizeAccess(): void
+    {
+        abort_unless(ConductorAccess::canContinue(), 403);
+        $row = app(ConductorQuery::class)->find($this->conductorId, ConductorAccess::academies()) ?? abort(404);
+        abort_unless(ContinueRequests::isDiscontinued($row), 404);
+    }
+
+    public function mount(int $id): void
+    {
+        $this->conductorId = $id;
+        $this->authorizeAccess();
+    }
+
+    public function updatedMode(): void
+    {
+        $this->mode = $this->mode === 'replace' ? 'replace' : 'new';
+        $this->target = null;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function options(): array
+    {
+        $continue = app(ContinueRequests::class);
+
+        return $continue->options('conductor', $continue->record('conductor', $this->conductorId), $this->mode, ConductorAccess::continueScope());
+    }
+
+    protected function rules(): array
+    {
+        $rules = [
+            'mode' => ['required', 'in:new,replace'],
+            'target' => ['required', 'integer'],
+            'remarks' => ['required', 'string', 'max:1000', new StorableText],
+        ];
+        foreach (ContinueRequests::TYPES['conductor']['documents'] as $column => [, , $imageOnly]) {
+            $rules['documents.'.$column] = ['required', 'file', 'max:'.LegacyUploads::MAX_KB, 'extensions:'.($imageOnly ? 'jpg,jpeg,png' : 'pdf,jpg,jpeg,png'), new AllowedDocument];
+        }
+
+        return $rules;
+    }
+
+    protected function messages(): array
+    {
+        return ['target.required' => $this->mode === 'replace' ? 'Choose who is replaced.' : 'Choose the vehicle.', 'documents.*.required' => 'Every document is required.',
+            'documents.any_other_conductor_document.extensions' => 'The photo is a JPG or PNG.'];
+    }
+
+    public function save(ContinueRequests $continue, LegacyUploads $uploads)
+    {
+        $this->authorizeAccess();
+        $this->validate();
+        $guard = 'conductor-continue:'.$this->getId();
+        if (! Cache::add($guard, true, 300)) {
+            return redirect()->route('conductor.discontinued');
+        }
+        $docs = ContinueRequests::TYPES['conductor']['documents'];
+        $stored = [];
+        try {
+            foreach ($docs as $column => [, $folder]) {
+                $stored[$column] = $uploads->store($this->documents[$column], $folder);
+            }
+            $continue->submit('conductor', $continue->record('conductor', $this->conductorId), (int) auth()->id(), ['mode' => $this->mode, 'target' => $this->target],
+                $this->remarks, $stored, ConductorAccess::continueScope());
+        } catch (Throwable $e) {
+            foreach ($stored as $column => $name) {
+                $uploads->delete($docs[$column][1], $name);
+            }
+            Cache::forget($guard);
+            if ($e instanceof ContinueRefused) {
+                $this->addError(str_contains($e->getMessage(), 'remarks') ? 'remarks' : 'target', $e->getMessage());
+
+                return null;
+            }
+
+            throw $e;
+        }
+
+        return redirect()->route('conductor.discontinued')->with('toast', ['message' => 'Conductor continued and sent for approval. The vehicle is assigned when he is approved.', 'tone' => 'success']);
+    }
+
+    public function render(ConductorQuery $query, ContinueRequests $continue)
+    {
+        $c = $query->find($this->conductorId, ConductorAccess::academies()) ?? abort(404);
+
+        return view('livewire.conductor.continue-form', [
+            'c' => $c,
+            'previous' => $continue->previous($c),
+            'options' => $this->options(),
+            'docs' => ContinueRequests::TYPES['conductor']['documents'],
+        ])->title('Continue '.$c->conductor_name);
+    }
+}

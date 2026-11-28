@@ -42,7 +42,7 @@ it('never shows another academy\'s count on the form, even when its id is sent',
 });
 
 it('opens a limit whose zone is not its academy\'s with the academy\'s own zone, so it can be saved', function () {
-    $limit = Legacy::seatLimit('vehicle', $this->south, $this->baru); // CI3 looks limits up by zone and academy: this one was never found
+    $limit = Legacy::seatLimit('vehicle', $this->south, $this->baru, ['approve' => 0]); // CI3 looks limits up by zone and academy: this one was never found
     seatFixSignIn(['update_vehicle_seat_control'], [$this->baru]);
 
     Livewire::test(LimitForm::class, ['kind' => 'vehicle', 'id' => $limit])->assertSet('zoneId', $this->north)->assertSet('academyId', $this->baru)

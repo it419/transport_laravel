@@ -46,15 +46,16 @@
                         @endif
                     </td>
                     <td class="w-px whitespace-nowrap text-right">
-                        @if ($canEdit || $isAdmin)
+                        @php($mayChange = $canEdit && ($isAdmin || (int) $r->approve !== 1)) {{-- M2: an approved limit is the admins' --}}
+                        @if ($mayChange || $isAdmin)
                             <x-ui.dropdown>
-                                @if ($canEdit)
+                                @if ($mayChange)
                                     <x-ui.dropdown-item icon="wrench" :href="route('seats.'.$kind.'.edit', $id)">Edit</x-ui.dropdown-item>
                                 @endif
                                 @if ($isAdmin)
                                     <x-ui.dropdown-item :icon="(int) $r->approve === 1 ? 'x-circle' : 'check-circle'" wire:click="confirmApprove({{ $id }})">{{ (int) $r->approve === 1 ? 'Un-approve' : 'Approve' }}</x-ui.dropdown-item>
                                 @endif
-                                @if ($canEdit)
+                                @if ($mayChange)
                                     <x-ui.dropdown-item icon="x" danger wire:click="confirmDelete({{ $id }})">Delete</x-ui.dropdown-item>
                                 @endif
                             </x-ui.dropdown>

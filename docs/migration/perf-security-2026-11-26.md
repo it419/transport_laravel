@@ -97,3 +97,39 @@ No critical or high finding. No auth bypass, SSO forgery, SQL injection, XSS sin
 | S24 | Info (prod) | Headers leak versions (`Server: Apache/2.4.58 … PHP/8.3.36`, `X-Powered-By`); no HSTS. `.env.example` ships `APP_ENV=local`, `APP_DEBUG=true` (a copied prod `.env` would expose debug pages and `/ui-kit`). | Apache `ServerTokens`/`expose_php`; `.env.example` | Confirmed |
 
 Solid: OTP storage/verify (HMAC, atomic attempts, single use), session regeneration, logout (POST+CSRF), SSO token/nonce, all rate limiters hit-before-compare, `Staff` `$guarded = ['*']`, every module's write actions re-check Gate + academy (except S2/S10), all 11 file controllers record-checked, 17 CSV exports formula-safe, SQL bound everywhere, outbound hosts fixed HTTPS with TLS on, scheduled sends locked and claimed.
+
+## Modules #22–#25, read-only review of 2026-11-27
+
+Asset Management, Generator Management, Seat Control and Battery Management were ported after the review above. Two
+read-only reviews (traced in the code, nothing run); the main findings re-checked by hand. No critical or high finding:
+permissions are re-checked on every request, records are limited to the user's academies, ids are locked, SQL is bound,
+uploads and CSVs are safe, and no view has unsafe output. Owner of the code: the module session.
+
+| # | Sev. | Finding | Where | Confidence |
+|---|---|---|---|---|
+| M1 | Medium | **Inspector approves a bill that changed after they looked.** The approval checks only the flags; a creator saving new lines between "Approve" and "Confirm" gets the new amount approved and locked. | `Services/Generators/BillApprovals.php:18-36`, `Livewire/Generators/BillShow.php:57-90` | Confirmed (re-checked) |
+| M2 | Medium | **An approved seat limit can be raised, moved or deleted by a non-admin and stays "Approved".** CI3 enforces the max without looking at `approve`, so a raised number counts at once. | `Services/Seats/SeatLimits.php:17-50`, `Livewire/Seats/LimitForm.php:97-102`, `LimitList.php:80-87` | Confirmed (re-checked); CI3 does the same |
+| M3 | Med/Low | **A bill approved for payment can be reopened:** maintenance Reject after its own Approve, then the inspector's Take back, makes the bill editable and deletable again. | `BillApprovals.php:25, 39-53`, `bill-show.blade.php:14-19` | Confirmed (re-checked); offered on purpose |
+| M4 | Low/Med | **No separation of duties on generator bills:** the creator can approve as inspector (and as maintenance with the role). | `BillShow.php:57-90` | Confirmed; CI3 the same |
+| M5 | Low/Med | **A shift into another academy** overwrites that academy's `cost` with the sender's, marks its row "moved" (no delete/edit), has no acceptance step and no rate limit. (Shifting to any academy is KNOWN.) | `Livewire/Assets/StockShow.php:79-85`, `Services/Assets/Stock.php:150-191` | Confirmed |
+| M6 | Low/Med | **"Change battery" rewrites an approved battery and it stays approved** (edit is refused once approved; change is not). | `Services/Battery/Batteries.php:87-122`, `Livewire/Battery/ChangeBattery.php:94-128` | Confirmed; CI3 parity, logged in `battery_change_log` |
+| M7 | Low | Editing a moved stock row can change its asset or academy with no history line. | `Stock.php:60-83`, `StockForm.php:142-155` | Confirmed |
+| M8 | Low | Receive page validates every posted line (a query each) before the 50-line limit. | `Livewire/Assets/ReceivePage.php:66-96, 138-146` | Plausible |
+| M9 | Low | Stock totals not capped: history `int(11)`, quantity `FLOAT`; many maximum receives overflow silently (non-strict MySQL). | `Stock.php:146, 181` | Plausible |
+| M10 | Low | Stock writes use a 30 s cache lock; a longer import lets a second writer in, and "find row else insert" can then duplicate a row. | `Stock.php:172-221` | Plausible, narrow |
+| M11 | Low | The battery voucher reads the current battery without the academy scope; `history()` likewise by battery id only. | `Queries/Battery/BatteryQuery.php:192-195, 222` | Plausible (needs a cross-academy move) |
+| M12 | Low | Duplicate battery make/model on simultaneous saves (plain read, no unique index). | `Services/Battery/BatteryCatalog.php:23-52` | Plausible |
+| M13 | Low | One-limit-per-academy check is `select exists(select … for update)`: whether MariaDB locks inside the subquery is unverified; `->lockForUpdate()->first()` removes the doubt. | `SeatLimits.php:26` | Plausible (SQL checked) |
+| M14 | Info | Two generator bill totals still come from the form (`total_expense_in_this_work_type`, `total_expense_on_generator`), not worked out on the server as the security log says. | `Services/Generators/GeneratorBills.php:79-80` | Confirmed |
+
+**Owner's decisions (2026-11-27):** fixed by the module session. M1: an inspector's approval is refused when the bill
+changed since it was opened. M2: once a seat limit is approved, only admins may edit or delete it. M3: maintenance
+approval is final (no reject after approve, no inspector take-back). M6: "Change battery" sends an approved battery back
+to "not approved". The lows (M5, M7–M14) at the module session's judgement. M4 (separation of duties) not decided; the
+owner kept CI3's behaviour for the same question on advances and tasks (S11, S12).
+
+**Fixed (2026-11-27, by the module session; re-reviewed here):** M1 (bill fingerprint taken when the page opens,
+`#[Locked]`, compared under the lock), M2 (`SeatLimits::refuseApproved` in the service under the row lock, admins only;
+page 403 and hidden), M3 (no reject after approval, no inspector take-back), M6 (a changed battery waits for approval),
+M5, M7–M13, and M14 (security log wording). M4 left as CI3. Generators, Seats, Assets, Battery and Security tests:
+167/167 on an independent run.

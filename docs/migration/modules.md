@@ -332,6 +332,8 @@ Parity checklist for the side-by-side review:
 - **Tables:** 11 (`conductor`, seat counts, `staff_log`, `vehicle_academy`, …)
 - **Hard-coded staff IDs:** 1 (`Conductor.php:49`, `:153`)
 - **Size:** 68 KB / 1573 LOC
+- **Notes / legacy bugs:** CI3's assign overwrote a vehicle's conductor without un-assigning the old one (101 conductors flagged assigned on no vehicle, 19 the opposite); the main list's delete removed the row and un-assigned a trust vehicle; the discontinued list's delete had a typo and a slug no role has; the app (`Staff_api`, `Continue_api`) adds conductors, replacements and continue requests too.
+- **Status:** ported to Laravel (`/conductors`, 2026-11-27); the sidebar opens Laravel. User: the continue process ported for conductors as a shared service (`app/Services/Continue`, drivers next), applied when the conductor is approved; assigning replaces properly after showing who is on the vehicle; CI3's stored per-academy counts are no longer written (Seat Control counts real ones); delete only marks, with a remark. Also: the conductor's page with documents, vehicle and continue request; the trust conductor page with take-off; everything limited to the user's academies. Not ported: the counters and the hard delete. Parity: `php artisan migration:compare conductor`; review: `docs/migration/parity/conductor.md`.
 
 ### 27. Driver Management
 - **Controllers:** `Driver`

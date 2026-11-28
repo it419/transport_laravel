@@ -39,7 +39,8 @@ class LimitForm extends Component
     {
         SeatAccess::authorize($this->kind, $this->limitId === null ? 'add' : 'edit');
         if ($this->limitId !== null) {
-            app(SeatQuery::class)->findLimit($this->kind, $this->limitId, SeatAccess::academies()) ?? abort(404);
+            $limit = app(SeatQuery::class)->findLimit($this->kind, $this->limitId, SeatAccess::academies()) ?? abort(404);
+            abort_unless(SeatLimits::editable($limit, SeatAccess::isAdmin()), 403); // M2: an approved limit is the admins'
         }
     }
 
@@ -99,7 +100,7 @@ class LimitForm extends Component
         $this->authorizeAccess();
         $this->validate();
         try {
-            $limits->save($this->kind, $this->limitId, ['zone_id' => $this->zoneId, 'academy_id' => $this->academyId] + $this->limits);
+            $limits->save($this->kind, $this->limitId, ['zone_id' => $this->zoneId, 'academy_id' => $this->academyId] + $this->limits, SeatAccess::isAdmin());
         } catch (SeatRefused $e) {
             $this->addError('academyId', $e->getMessage());
 

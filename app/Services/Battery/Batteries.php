@@ -79,7 +79,7 @@ class Batteries
 
     /**
      * CI3 changebattery: the old values go to battery_change_log, the battery takes the new ones, creator and date.
-     * Approval is left as it is (CI3 and the trust-vehicle form both leave it).
+     * The new battery waits for approval again (M6, owner 2026-11-27; CI3 left an approved battery approved).
      *
      * @param  array{battery_model_id: int, battery_make_id: int, odo_meter: string, purchase_date: string, battery_serial_number: string, battery_document: ?string, reason: ?string}  $f
      * @return int the change-log row
@@ -114,7 +114,8 @@ class Batteries
                 'odo_meter' => trim((string) $f['odo_meter']), 'purchase_date' => (string) $f['purchase_date'],
                 'battery_serial_number' => trim((string) $f['battery_serial_number']), 'battery_document' => (string) ($f['battery_document'] ?? ''),
                 // the old battery's rate is in the log; the trust-vehicle form shows this one, and the new price is not asked
-                'rate' => null, 'created_by' => $staffId, 'added_date' => $now,
+                // M6 (owner, 2026-11-27): the new battery waits for approval (CI3 left an approved one approved)
+                'rate' => null, 'battery_approval_status' => 0, 'created_by' => $staffId, 'added_date' => $now,
             ]);
 
             return $log;

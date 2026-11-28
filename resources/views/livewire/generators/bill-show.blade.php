@@ -15,7 +15,7 @@
             @if ((int) $b->approved_by_maintenance !== 1)
                 <x-ui.button icon="check" wire:click="confirmMaintenance(true)">Approve for maintenance</x-ui.button>
             @endif
-            @if ((int) $b->approved_by_maintenance !== 2)
+            @if ((int) $b->approved_by_maintenance === 0)
                 <x-ui.button variant="danger-outline" wire:click="confirmMaintenance(false)">Reject</x-ui.button>
             @endif
         @endif

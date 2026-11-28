@@ -20,22 +20,44 @@ class BatteryCatalog
     {
         $k = self::kind($kind);
 
-        return DB::transaction(function () use ($k, $kind, $name, $staffId) {
+        return $this->locked($kind, fn () => DB::transaction(function () use ($k, $kind, $name, $staffId) {
             $this->refuseTaken($kind, $name, null);
             $row = [$k['name'] => trim($name), 'created_by' => $staffId, 'status' => 1, 'added_date' => now()->format('Y-m-d H:i:s')];
 
             return (int) DB::table($k['table'])->insertGetId($row + ($kind === 'make' ? ['is_delete' => 0] : []), $k['key']);
-        });
+        }));
+    }
+
+    /**
+     * M12: saves of one kind take turns (a named lock held until the transaction inside has committed), so two people
+     * adding the same name at once cannot both find it free (the tables have no unique index).
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    private function locked(string $kind, callable $work): mixed
+    {
+        $name = 'battery-catalog:'.$kind;
+        if ((int) DB::selectOne('SELECT GET_LOCK(?, 5) AS got', [$name])->got !== 1) {
+            throw new BatteryRefused('Another save is in progress; try again in a moment.');
+        }
+        try {
+            return $work();
+        } finally {
+            DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [$name]);
+        }
     }
 
     public function update(string $kind, int $id, string $name): void
     {
         $k = self::kind($kind);
-        DB::transaction(function () use ($k, $kind, $id, $name) {
+        $this->locked($kind, fn () => DB::transaction(function () use ($k, $kind, $id, $name) {
             DB::table($k['table'])->where($k['key'], $id)->lockForUpdate()->first() ?? abort(404);
             $this->refuseTaken($kind, $name, $id);
             DB::table($k['table'])->where($k['key'], $id)->update([$k['name'] => trim($name)]);
-        });
+        }));
     }
 
     public function setActive(string $kind, int $id, bool $active): void

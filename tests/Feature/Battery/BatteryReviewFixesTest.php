@@ -79,3 +79,12 @@ it('puts a battery in the 1.5-year band exactly when changing it needs no reason
     expect($this->q->oldBatteries(null, '18m')->pluck('battery_id')->map(fn ($v) => (int) $v)->sort()->values()->all())->toBe([$this->first, $this->second])
         ->and(Batteries::needsReason('2025-05-29'))->toBeFalse();
 });
+
+it('shows on a voucher the battery fitted now only when it is in the user\'s academies (M11)', function () {
+    $log = Legacy::batteryLog($this->first);
+    $cheema = Legacy::academyNamed('Cheema');
+    DB::table('battery')->where('battery_id', $this->first)->update(['vehicle_id' => Legacy::vehicle(['academy_id' => $cheema])]);
+
+    expect($this->q->voucher($log, [$this->baru]))->new->toBeNull()->newIsCurrent->toBeFalse()
+        ->and($this->q->voucher($log, null)['new'])->not->toBeNull();
+});
