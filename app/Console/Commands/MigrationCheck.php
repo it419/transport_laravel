@@ -49,6 +49,7 @@ class MigrationCheck extends Command
         'generators', 'generator_log', 'generator_bill', 'generator_kva', 'generator_manufacturers', 'zones', 'work_type', 'sub_work_type',
         'academy_vehicle_seat_max_count', 'academy_conductor_seat_max_count', 'academy_driver_seat_max_count', 'vehicle_driver_max_count', 'vehicle_conductor_max_count',
         'continue_request', 'sim_assign', 'sim_number', 'hp_transactions', 'transaction_excel',
+        'state', 'district', 'block', 'village', 'stoppage_log',
     ];
 
     /** Tables of the GPS (Traccar) database that Map Management reads; compared with its *_test copy. */
@@ -288,6 +289,17 @@ class MigrationCheck extends Command
         }
         if ($id = DB::table('conductor')->where('status', 0)->where(fn ($q) => $q->whereNull('is_deleted')->orWhere('is_deleted', 0))->max('conductor_id')) {
             array_push($paths, "/conductors/{$id}", "/conductors/{$id}/continue");
+        }
+        array_push($paths, '/places/state', '/places/district', '/places/block', '/places/village', '/places/village?q=SAHIB', '/places/block/create',
+            '/places/import', '/stoppages', '/stoppages/create', '/stoppages/assign', '/stoppages/assigned');
+        if ($id = DB::table('stoppage')->max('stoppage_id')) {
+            $paths[] = "/stoppages/{$id}/edit";
+        }
+        if ($id = DB::table('village')->max('village_id')) {
+            $paths[] = "/places/village/{$id}/edit";
+        }
+        if ($id = DB::table('assign_stoppage_to_vehicle')->where('unassigned', 0)->max('vehicle_id')) {
+            array_push($paths, "/stoppages/vehicles/{$id}", "/stoppages/vehicles/{$id}/print");
         }
         array_push($paths, '/drivers', '/drivers?assigned=no', '/drivers?licence=expired', '/drivers/discontinued', '/drivers/create', '/drivers/assign',
             '/drivers/assign-trust', '/drivers/assigned-flags', '/drivers/fuel-transactions', '/drivers/fuel-transactions?source=transaction_excel');

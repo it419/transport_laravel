@@ -287,6 +287,25 @@ Route::middleware(['auth', RecordModuleVisit::class])->group(function () {
         Route::livewire('/{id}', App\Livewire\Conductor\ConductorShow::class)->whereNumber('id')->name('show');
     });
 
+    // Route Management (ported from CI3 Route, docs/superpowers/plans/2026-11-28-route-management.md)
+    Route::prefix('places')->name('places.')->group(function () {
+        Route::livewire('/import', App\Livewire\Stoppages\PlaceImport::class)->name('import');
+        Route::livewire('/{kind}', App\Livewire\Stoppages\PlaceList::class)->whereIn('kind', array_keys(App\Services\Stoppages\Places::KINDS))->name('index');
+        Route::livewire('/{kind}/create', App\Livewire\Stoppages\PlaceForm::class)->whereIn('kind', array_keys(App\Services\Stoppages\Places::KINDS))->name('create');
+        Route::livewire('/{kind}/{id}/edit', App\Livewire\Stoppages\PlaceForm::class)->whereIn('kind', array_keys(App\Services\Stoppages\Places::KINDS))->whereNumber('id')->name('edit');
+    });
+    Route::prefix('stoppages')->name('stoppages.')->group(function () {
+        Route::livewire('/', App\Livewire\Stoppages\StoppageList::class)->name('index');
+        Route::livewire('/create', App\Livewire\Stoppages\StoppageForm::class)->name('create');
+        Route::get('/export.csv', [App\Http\Controllers\Stoppages\StoppageFiles::class, 'csv'])->name('export');
+        Route::livewire('/assign', App\Livewire\Stoppages\AssignForm::class)->name('assign');
+        Route::livewire('/assigned', App\Livewire\Stoppages\AssignedList::class)->name('assigned');
+        Route::livewire('/vehicles/{vehicle}', App\Livewire\Stoppages\RoutePage::class)->whereNumber('vehicle')->name('route');
+        Route::get('/vehicles/{vehicle}/print', [App\Http\Controllers\Stoppages\StoppageFiles::class, 'printRoute'])->whereNumber('vehicle')->name('route.print');
+        Route::get('/vehicles/{vehicle}/export.csv', [App\Http\Controllers\Stoppages\StoppageFiles::class, 'routeCsv'])->whereNumber('vehicle')->name('route.export');
+        Route::livewire('/{id}/edit', App\Livewire\Stoppages\StoppageForm::class)->whereNumber('id')->name('edit');
+    });
+
     // Driver Management (ported from CI3 Driver + its continue process, docs/superpowers/plans/2026-11-28-driver.md)
     Route::prefix('drivers')->name('driver.')->group(function () {
         Route::livewire('/', App\Livewire\Driver\DriverList::class)->defaults('status', 'active')->name('index');
