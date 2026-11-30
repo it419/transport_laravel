@@ -28,6 +28,10 @@ class StoppageForm extends Component
     #[Locked]
     public ?int $stoppageId = null;
 
+    /** @var array{state: ?int, district: ?int, block: ?int, village: ?int} the places the edited stoppage had (R4) */
+    #[Locked]
+    public array $original = ['state' => null, 'district' => null, 'block' => null, 'village' => null];
+
     public ?int $academyId = null;
 
     public ?int $stateId = null;
@@ -66,6 +70,7 @@ class StoppageForm extends Component
             (int) $s->district_id ?: null, (int) $s->block_id ?: null, (int) $s->village_id ?: null];
         [$this->name, $this->latitude, $this->longitude, $this->distance] = [(string) $s->stoppage_name, trim((string) $s->latitude), trim((string) $s->longitude),
             trim((string) $s->distance_from_academy)];
+        $this->original = ['state' => $this->stateId, 'district' => $this->districtId, 'block' => $this->blockId, 'village' => $this->villageId];
     }
 
     public function updatedStateId(): void
@@ -94,7 +99,7 @@ class StoppageForm extends Component
 
         return $this->coordinateRules() + [
             'academyId' => ['required', 'integer', Rule::in(array_keys(app(StoppageQuery::class)->academyChoices(StoppageAccess::academies())))],
-            'villageId' => ['required', 'integer', Rule::in(array_keys($places->choices('village', $this->blockId, $this->villageId)))],
+            'villageId' => ['required', 'integer', Rule::in(array_keys($places->choices('village', $this->blockId, $this->original['village'])))],
             'name' => ['required', 'string', 'max:255', new StorableText],
             'distance' => ['nullable', 'numeric', 'min:0', 'max:1000'],
         ];
@@ -174,10 +179,10 @@ class StoppageForm extends Component
 
         return view('livewire.stoppages.stoppage-form', [
             'academies' => $query->academyChoices(StoppageAccess::academies()),
-            'states' => $places->choices('state', null, $this->stateId),
-            'districts' => $places->choices('district', $this->stateId, $this->districtId),
-            'blocks' => $places->choices('block', $this->districtId, $this->blockId),
-            'villages' => $places->choices('village', $this->blockId, $this->villageId),
+            'states' => $places->choices('state', null, $this->original['state']),
+            'districts' => $places->choices('district', $this->stateId, $this->original['district']),
+            'blocks' => $places->choices('block', $this->districtId, $this->original['block']),
+            'villages' => $places->choices('village', $this->blockId, $this->original['village']),
             'map' => ['points' => $points, 'fit' => true],
             'hasPoint' => $point !== null,
         ])->title($this->stoppageId ? 'Edit stoppage' : 'Add stoppage');

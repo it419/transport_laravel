@@ -37,7 +37,7 @@ class StoppageFiles
         [$v, $stops] = $this->route($vehicle, $query);
 
         return view('stoppages.print-route', ['vehicle' => $v, 'stops' => $stops,
-            'route' => $line->build($stoppages->academyPoint((int) $v->academy_id), $stops)]);
+            'route' => $line->build($stoppages->academyPoint((int) $v->academy_id), $stops, maxFetch: 0)]); // R1: no Google call from a GET
     }
 
     public function routeCsv(int $vehicle, RouteStopsQuery $query)

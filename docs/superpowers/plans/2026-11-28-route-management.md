@@ -63,3 +63,10 @@ Done 2026-11-28: tasks 1–4 (parity 12 cases match; `migration:check` passes; b
 Review (Fable) fixed the same day: one scope rule for list and route page; a stop active on the vehicle under any
 academy refused; Google on page open / "Measure road" only; "Calculate" limited (30 an hour); the import's village reads
 per district and short error list; a moved district or block takes its children along.
+
+Review of 2026-11-30 (perf/security session, R1–R6, fixed in a follow-up): "Measure road" limited (20 an hour) and no
+Google from the print page; a moved village takes its stoppages; inactive places accepted only when already chosen;
+reorder skips rows whose stoppage is gone; explicit `unassigned` / `sort_order` on insert; the assign page's redirect for
+a user without the routes slug. **R3, owner's decision (2026-11-30): "only their own"**: on another academy's vehicle a
+user moves and unassigns only the stops assigned under their academies (all stops on their own academy's vehicles);
+after their last such stop they go back to the routes list.

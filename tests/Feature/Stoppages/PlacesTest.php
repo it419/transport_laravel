@@ -146,3 +146,23 @@ it('review 5: keeps only the first errors of a bad file in the preview', functio
     $page = Livewire::test(PlaceImport::class)->set('file', Uploads::file('bad.csv', $csv))->call('preview');
     expect($page->get('preview')['error_count'])->toBe(60)->and(count($page->get('preview')['errors']))->toBe(PlacesImport::ERRORS_KEPT);
 });
+
+it('R2: a village moved to another block takes its stoppages along', function () {
+    $other = $this->places->add('block', ['name' => 'MORINDA TEST', 'code' => '0903', 'parent' => $this->ropar], $this->me);
+    $stop = app(Stoppages::class)->add(['academy_id' => Legacy::academyNamed('Baru Sahib'), 'village_id' => $this->bela, 'stoppage_name' => 'Bela Chowk',
+        'latitude' => '30.9', 'longitude' => '76.4', 'distance_from_academy' => ''], $this->me);
+
+    $this->places->update('village', $this->bela, ['name' => 'Bela Test', 'code' => '37001', 'parent' => $other], $this->me);
+    expect(DB::table('stoppage')->where('stoppage_id', $stop)->value('block_id'))->toEqual($other);
+});
+
+it('R4: offers an inactive parent only when the place already had it', function () {
+    placesSignIn('inspactor', ['block', 'add_block', 'updateblock']);
+    $off = $this->places->add('district', ['name' => 'OFF TEST', 'code' => '59', 'parent' => $this->punjab], $this->me);
+    $this->places->setActive('district', $off, false);
+
+    Livewire::test(PlaceForm::class, ['kind' => 'block'])->set('stateId', $this->punjab)->set('districtId', $off)->set('name', 'X TEST')->set('code', '1')
+        ->call('save')->assertHasErrors(['districtId']);
+    $this->places->setActive('district', $this->ropar, false);
+    Livewire::test(PlaceForm::class, ['kind' => 'block', 'id' => $this->chamkaur])->call('save')->assertHasNoErrors();
+});

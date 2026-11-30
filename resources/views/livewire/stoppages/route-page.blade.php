@@ -30,11 +30,14 @@
                         <td class="font-medium">{{ $s->stoppage_name }}<span class="block text-xs text-ink-subtle">{{ collect([$s->village_name, $s->block_name])->filter()->implode(' · ') ?: 'NA' }}</span></td>
                         <td class="text-right tabular-nums">{{ $s->distance_from_academy !== '' ? $s->distance_from_academy.' km' : '—' }}</td>
                         <td class="w-px whitespace-nowrap text-right">
-                            @if ($canOrder)
+                            @if (! in_array((int) $s->assign_stoppage_id, $mine, true))
+                                <span class="text-xs text-ink-subtle">Assigned by {{ $s->academy ?? 'another academy' }}</span>
+                            @endif
+                            @if ($canOrder && in_array((int) $s->assign_stoppage_id, $mine, true))
                                 <x-ui.button size="sm" variant="ghost" :disabled="$i === 0" wire:click="move({{ $s->assign_stoppage_id }}, 'up')" aria-label="Move {{ $s->stoppage_name }} up">↑</x-ui.button>
                                 <x-ui.button size="sm" variant="ghost" :disabled="$i === count($stops) - 1" wire:click="move({{ $s->assign_stoppage_id }}, 'down')" aria-label="Move {{ $s->stoppage_name }} down">↓</x-ui.button>
                             @endif
-                            @if ($canUnassign)
+                            @if ($canUnassign && in_array((int) $s->assign_stoppage_id, $mine, true))
                                 <x-ui.button size="sm" variant="danger-outline" wire:click="confirmUnassign({{ $s->assign_stoppage_id }})">Unassign</x-ui.button>
                             @endif
                         </td>

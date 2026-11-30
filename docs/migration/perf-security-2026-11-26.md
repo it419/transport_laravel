@@ -8,7 +8,7 @@ Every fix below has a failing test first (TDD). Server settings were changed but
 |---|---|---|
 | Load after the restart | measured | `/up`: 1 user 490 → 78 ms; 10 users 13.5 → 78 req/s (p95 766 → 227 ms); 50 users 19.7 → 116 req/s (p95 2.9 s → 0.62 s); 100 users 118 req/s, p95 1.05 s, no errors. Ceiling now ~115 req/s (CPU). |
 | P10 repeated queries | fixed | `DocumentQuery::currentRows()` (Home 83 → 37 queries, Issued 56 → 10), `Recovery::ofMany()` (Advances 36 → 12). Vehicle map left (66 cheap indexed lookups, 0.25 s; batching would change how the Google budget is shared). |
-| P5 GPS report | fixed | Last bills (0.57 s scan) cached 10 min (`GpsReport::lastBills`). The 1.9 MB page itself remains. |
+| P5 GPS report | fixed | Last bills (0.57 s scan) cached 10 min (`GpsReport::lastBills`). The 1.9 MB page (534 vehicles, all on one page as in CI3) is 72 KB on the wire with compression and ~0.4 s on the server with the bills cached; checked 2026-11-30, left as is. |
 | P11 big pages | fixed (Staff in Van) | New `x-ui.search-select` (type to search, one page of 20 from the server, choice re-checked): Staff-in-van form 1,707 → 323 KB, 466 → 219 ms. Also the GPS access staff list (`GpsAccess::searchStaff`). That page stays ~1.3 MB: its vehicle checklist lists every GPS vehicle until an academy or RC narrows it: left as is (owner's decision, 2026-11-26). Print reports (1.5–2.2 MB) left: they list every row on purpose. |
 | P7, P8 | fixed (2026-11-27) | Due lists: the bills loop updates each summary in place (`ServiceScheduleQuery::billSummaries`), ~600 → ~330 ms per list (CLI, no OPcache), output identical on the real data, `migration:compare service` 3/3. Heatmap: the master-stoppage lookup groups only the academies shown (`HeatmapQuery`), 673 → ~313 ms; the rest is a full scan of `students_route_apk` (no `route_id` index; legacy table), left. `migration:compare routes` 3/3. |
 | P12 wide rows | fixed (2026-11-27) | The two reads of whole `staff` rows (~24 KB each) now name their columns: the advances bank CSV and report (`AdvanceQuery::beneficiaries`, also vendor and agency) and task WhatsApp recipients (`TaskMessages::queueFor`). `migration:compare installments` 7/7. Every other staff/driver read already names its columns. |
@@ -203,3 +203,29 @@ module's own (Fable) review: a manual unapproval is recorded with who did it; a 
 is on two vehicles is approved for the vehicle chosen. Open for the owner: whoever edits an approved person may
 re-approve them if they hold both rights (C1 did not ask for a second person). Tests in the two
 `*SecurityReviewTest.php` files.
+
+## Route Management (#28), read-only review of 2026-11-30
+
+Reviewed in the working tree, then checked against the commit `ef7489f`: all six open there. No critical or high finding:
+every component re-checks access on each request, each write checks its own slug within group 24, academy scope is
+checked on the server for every id a form sends, ids are locked, SQL uses bindings, the place import commits only the
+previewed file (sha256) in one locked transaction, CSV cells are made safe, no unescaped output or inline Alpine, and Google
+is called only from PHP through `GoogleBudget`. Owner of the code: the module session.
+
+| # | Sev. | Finding | Where | Confidence |
+|---|---|---|---|---|
+| R1 | Medium | **Google Directions without a per-person cap.** The route page measures up to 20 legs on every open and on each "Measure road", and the print page measures again on every GET. One person opening or printing ~100 routes uses up the day's app-wide budget, so Map Management and "Calculate" get nothing until midnight. | `RoutePage.php:42,46-49`; `StoppageFiles.php:39-40` | Confirmed |
+| R2 | Low | **A village moved to another block leaves its stoppages behind** (their block, district and state). Lists, CSV and filters show them under the old block, and their edit fails until the chain is picked again. | `Places.php:98` (`moveChildren`) | Confirmed |
+| R3 | Low | **Stops of another academy can be taken off or reordered** once the vehicle's route opens for a user (any active stop of their academy on it). | `RouteStopsQuery.php:47-49`; `RoutePage.php:56-93` | Confirmed |
+| R4 | Low | **A switched-off place can be chosen by sending its id**: the value sent is also the one "kept" as allowed. | `PlaceForm.php:91-97`; `StoppageForm.php:97`; `PlaceQuery.php:60` | Confirmed |
+| R5 | Low | **Reorder can swap with a row the page does not show** (an assignment whose stoppage row is missing). | `Assignments.php:70-71` | Likely |
+| R6 | Info | The assignment insert relies on the non-strict connection for `unassigned`; after assigning, a role with only `assign_stoppage` gets a 403 from the redirect to the route page. | `Assignments.php:47-48`; `AssignForm.php:75` | Confirmed |
+
+**Owner's decision (2026-11-30):** R3 "only their own": a user takes off or moves only stops assigned under their
+academies, or any stop on a vehicle of their academy; other academies' stops are shown but locked. Also: after the
+user's last stop there is removed, go to the assigned list instead of a 404.
+
+**Fixes (sent to the module session 2026-11-30):** R1 print with `maxFetch: 0`; `measure()` counted first per person
+(`RateLimiter::hit(...) > LIMIT`), the page open does not fetch once the limit is reached. R2 a moved village takes its
+stoppages along. R3 as decided. R4 keep only the value loaded with the record. R5 the same join as the page. R6 write
+`unassigned` explicitly; redirect to the assign page without `assignstoppage`.

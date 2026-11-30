@@ -45,16 +45,34 @@ class Assignments
                 return;
             }
             DB::table(self::TABLE)->insert(['academy_id' => $academyId, 'vehicle_id' => $vehicleId, 'stoppage_id' => $stoppageId, 'staff_id' => $by,
-                'added_date' => $now, 'status' => 0]);
+                'added_date' => $now, 'status' => 0, 'unassigned' => 0, 'sort_order' => 0]);
         });
     }
 
-    /** CI3 unassigne_stoppage (unassigned = 1), only a row of this vehicle that is on it; recorded. */
-    public function unassign(int $assignId, int $vehicleId, int $by): void
+    /**
+     * Whether the user may change this assignment (R3, owner's decision "only their own"): on a vehicle of the user's
+     * academies every stop; on another academy's vehicle only the stops assigned under the user's academies. Null: all.
+     *
+     * @param  list<int>|null  $academies
+     */
+    public static function mayChange(?array $academies, int $vehicleAcademy, int $rowAcademy): bool
     {
-        DB::transaction(function () use ($assignId, $vehicleId, $by) {
-            $row = DB::table(self::TABLE)->where('assign_stoppage_id', $assignId)->where('vehicle_id', $vehicleId)->lockForUpdate()->first(['assign_stoppage_id', 'unassigned'])
-                ?? throw new RecordNotFoundException;
+        return $academies === null || in_array($vehicleAcademy, $academies, true) || in_array($rowAcademy, $academies, true);
+    }
+
+    /**
+     * CI3 unassigne_stoppage (unassigned = 1), only a row of this vehicle that is on it and the user's to change; recorded.
+     *
+     * @param  list<int>|null  $academies  the user's (null: all)
+     */
+    public function unassign(int $assignId, int $vehicleId, int $by, ?array $academies = null): void
+    {
+        DB::transaction(function () use ($assignId, $vehicleId, $by, $academies) {
+            $row = DB::table(self::TABLE)->where('assign_stoppage_id', $assignId)->where('vehicle_id', $vehicleId)->lockForUpdate()
+                ->first(['assign_stoppage_id', 'unassigned', 'academy_id']) ?? throw new RecordNotFoundException;
+            if (! self::mayChange($academies, (int) DB::table('vehicle')->where('vehicle_id', $vehicleId)->value('academy_id'), (int) $row->academy_id)) {
+                throw new StoppageRefused('This stop was assigned by another academy; only that academy or the vehicle\'s academy can take it off.');
+            }
             if ((int) $row->unassigned !== 0) {
                 throw new StoppageRefused('This stoppage is no longer on the vehicle.');
             }
@@ -63,12 +81,19 @@ class Assignments
         });
     }
 
-    /** One place up or down in the vehicle's route; every active stop then has its order 1..n (CI3), changes recorded. */
-    public function move(int $vehicleId, int $assignId, string $direction, int $by): void
+    /**
+     * One place up or down in the vehicle's route; every active stop shown then has its order 1..n (CI3), changes
+     * recorded. Both stops swapped must be the user's to change (R3); a row whose stoppage is gone is not shown, so it is
+     * left out of the order (R5).
+     *
+     * @param  list<int>|null  $academies  the user's (null: all)
+     */
+    public function move(int $vehicleId, int $assignId, string $direction, int $by, ?array $academies = null): void
     {
-        DB::transaction(function () use ($vehicleId, $assignId, $direction, $by) {
-            $rows = DB::table(self::TABLE)->where('vehicle_id', $vehicleId)->where('unassigned', 0)->lockForUpdate()
-                ->orderBy('sort_order')->orderBy('assign_stoppage_id')->get(['assign_stoppage_id', 'sort_order'])->values();
+        DB::transaction(function () use ($vehicleId, $assignId, $direction, $by, $academies) {
+            $rows = DB::table(self::TABLE.' as ass')->join('stoppage as s', 's.stoppage_id', '=', 'ass.stoppage_id')
+                ->where('ass.vehicle_id', $vehicleId)->where('ass.unassigned', 0)->lockForUpdate()
+                ->orderBy('ass.sort_order')->orderBy('ass.assign_stoppage_id')->get(['ass.assign_stoppage_id', 'ass.sort_order', 'ass.academy_id'])->values();
             $at = $rows->search(fn ($r) => (int) $r->assign_stoppage_id === $assignId);
             if ($at === false) {
                 throw new RecordNotFoundException;
@@ -76,6 +101,10 @@ class Assignments
             $to = $direction === 'up' ? $at - 1 : $at + 1;
             if ($to < 0 || $to >= $rows->count()) {
                 throw new StoppageRefused($direction === 'up' ? 'This stop is already first.' : 'This stop is already last.');
+            }
+            $vehicleAcademy = (int) DB::table('vehicle')->where('vehicle_id', $vehicleId)->value('academy_id');
+            if (! self::mayChange($academies, $vehicleAcademy, (int) $rows[$at]->academy_id) || ! self::mayChange($academies, $vehicleAcademy, (int) $rows[$to]->academy_id)) {
+                throw new StoppageRefused('That would move a stop another academy assigned; only that academy or the vehicle\'s academy can.');
             }
             $order = $rows->all();
             [$order[$at], $order[$to]] = [$order[$to], $order[$at]];

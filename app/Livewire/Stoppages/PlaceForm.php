@@ -29,6 +29,10 @@ class PlaceForm extends Component
     #[Locked]
     public ?int $placeId = null;
 
+    /** @var array{state: ?int, district: ?int, block: ?int} the parents the edited place had (R4: only these may be inactive) */
+    #[Locked]
+    public array $original = ['state' => null, 'district' => null, 'block' => null];
+
     public ?int $stateId = null;
 
     public ?int $districtId = null;
@@ -57,7 +61,7 @@ class PlaceForm extends Component
         $row = $query->find($kind, $id) ?? abort(404);
         $this->name = (string) $row->{$k['name']};
         $this->code = trim((string) $row->{$k['code']});
-        ['state' => $this->stateId, 'district' => $this->districtId, 'block' => $this->blockId] = $query->chainOf($kind, $id);
+        ['state' => $this->stateId, 'district' => $this->districtId, 'block' => $this->blockId] = $this->original = $query->chainOf($kind, $id);
     }
 
     public function updatedStateId(): void
@@ -88,13 +92,13 @@ class PlaceForm extends Component
         $rules = ['name' => ['required', 'string', 'max:255', new StorableText], 'code' => [$k['parent'] === null ? 'nullable' : 'required', 'string', 'max:50', new StorableText]];
         $levels = $k['chain'];
         if (in_array('state_id', $levels, true)) {
-            $rules['stateId'] = ['required', 'integer', Rule::in(array_keys($query->choices('state', null, $this->stateId)))];
+            $rules['stateId'] = ['required', 'integer', Rule::in(array_keys($query->choices('state', null, $this->original['state'])))];
         }
         if (in_array('district_id', $levels, true)) {
-            $rules['districtId'] = ['required', 'integer', Rule::in(array_keys($query->choices('district', $this->stateId, $this->districtId)))];
+            $rules['districtId'] = ['required', 'integer', Rule::in(array_keys($query->choices('district', $this->stateId, $this->original['district'])))];
         }
         if (in_array('block_id', $levels, true)) {
-            $rules['blockId'] = ['required', 'integer', Rule::in(array_keys($query->choices('block', $this->districtId, $this->blockId)))];
+            $rules['blockId'] = ['required', 'integer', Rule::in(array_keys($query->choices('block', $this->districtId, $this->original['block'])))];
         }
 
         return $rules;
@@ -143,9 +147,9 @@ class PlaceForm extends Component
         return view('livewire.stoppages.place-form', [
             'k' => $k,
             'levels' => $k['chain'],
-            'states' => $query->choices('state', null, $this->stateId),
-            'districts' => $query->choices('district', $this->stateId, $this->districtId),
-            'blocks' => $query->choices('block', $this->districtId, $this->blockId),
+            'states' => $query->choices('state', null, $this->original['state']),
+            'districts' => $query->choices('district', $this->stateId, $this->original['district']),
+            'blocks' => $query->choices('block', $this->districtId, $this->original['block']),
         ])->title(($this->placeId ? 'Edit ' : 'Add ').strtolower($k['label']));
     }
 }

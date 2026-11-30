@@ -72,7 +72,11 @@ class AssignForm extends Component
             return null;
         }
 
-        return redirect()->route('stoppages.route', $this->vehicleId)->with('toast', ['message' => 'Stoppage assigned.', 'tone' => 'success']);
+        $toast = ['message' => 'Stoppage assigned.', 'tone' => 'success'];
+
+        return StoppageAccess::allows('assignstoppage')
+            ? redirect()->route('stoppages.route', $this->vehicleId)->with('toast', $toast)
+            : redirect()->route('stoppages.assign', ['academy' => $this->academyId, 'vehicle' => $this->vehicleId])->with('toast', $toast);
     }
 
     public function render(StoppageQuery $stoppages, RouteStopsQuery $routes)

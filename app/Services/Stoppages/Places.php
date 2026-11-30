@@ -95,11 +95,15 @@ class Places
     private function moveChildren(string $kind, int $id, array $chain, object $before): void
     {
         $moved = array_filter($chain, fn ($value, $column) => (int) ($before->{$column} ?? 0) !== $value, ARRAY_FILTER_USE_BOTH);
-        if ($moved === [] || ! in_array($kind, ['district', 'block'], true)) {
+        if ($moved === [] || $kind === 'state') {
             return;
         }
         $key = self::kind($kind)['pk'];
-        $children = $kind === 'district' ? ['block', 'village', 'stoppage'] : ['village', 'stoppage'];
+        $children = match ($kind) {
+            'district' => ['block', 'village', 'stoppage'],
+            'block' => ['village', 'stoppage'],
+            default => ['stoppage'], // R2: a village's stoppages
+        };
         foreach ($children as $table) {
             DB::table($table)->where($key, $id)->update($moved);
         }

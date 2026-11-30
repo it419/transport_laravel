@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
 use Tests\Support\Legacy;
 
@@ -147,4 +148,85 @@ it('review 3: asks Google when the route page opens, not on every reorder', func
     expect(count(Http::recorded()))->toBe($calls);
     $page->call('measure');
     expect(count(Http::recorded()))->toBeGreaterThan($calls);
+});
+
+it('R1: the print page reads measured legs only, and "Measure road" is limited per person, counted first', function () {
+    config(['services.google_maps.key' => 'test-key']);
+    Http::fake(['*/directions/*' => Http::response(['status' => 'OK', 'routes' => [['legs' => [['distance' => ['value' => 2000], 'duration' => ['value' => 60]]],
+        'overview_polyline' => ['points' => 'p']]]])]);
+    $me = routeSignIn(['assignstoppage'], [$this->baru]);
+
+    $this->get(route('stoppages.route.print', $this->bus))->assertOk();
+    Http::assertNothingSent();
+    foreach (range(1, RoutePage::MEASURE_LIMIT) as $i) {
+        RateLimiter::hit('stoppage-measure:'.$me, 3600);
+    }
+    Livewire::test(RoutePage::class, ['vehicle' => $this->bus])->call('measure')->assertDispatched('toast', tone: 'warning');
+    Http::assertNothingSent();
+});
+
+it('R5: moves past an assignment whose stoppage row is missing, as the page does not show it', function () {
+    routeSignIn(['assignstoppage', 'updateassignstoppage'], [$this->baru]);
+    DB::table('assign_stoppage_to_vehicle')->where('vehicle_id', $this->bus)->where('stoppage_id', $this->b)->update(['sort_order' => 3]);
+    DB::table('assign_stoppage_to_vehicle')->where('vehicle_id', $this->bus)->where('stoppage_id', $this->c)->update(['sort_order' => 4]);
+    DB::table('assign_stoppage_to_vehicle')->insert(['academy_id' => $this->baru, 'vehicle_id' => $this->bus, 'stoppage_id' => 999999, 'sort_order' => 2,
+        'status' => 0, 'unassigned' => 0, 'added_date' => '2026-01-01 00:00:00']); // between A and B in the order, not shown
+
+    Livewire::test(RoutePage::class, ['vehicle' => $this->bus])->call('move', ($this->row)($this->b, $this->bus)->assign_stoppage_id, 'up');
+    expect(($this->row)($this->b, $this->bus)->sort_order)->toBeLessThan(($this->row)($this->a, $this->bus)->sort_order);
+});
+
+it('R6: a new assignment row says unassigned 0 itself; a user with only assign_stoppage goes back to the assign page', function () {
+    routeSignIn(['assign_stoppage'], [$this->baru]);
+
+    Livewire::test(AssignForm::class)->set('academyId', $this->baru)->set('vehicleId', $this->bus)->set('stoppageId', $this->free)->call('save')
+        ->assertRedirect(route('stoppages.assign', ['academy' => $this->baru, 'vehicle' => $this->bus]));
+});
+
+it('sends a user back to the routes list after they take off the last stop that gave them the vehicle', function () {
+    Legacy::assignStop($this->other, $this->baru, 'Moved Stop', 30.96, 76.56, 1); // a Cheema vehicle with one Baru stop
+    routeSignIn(['assignstoppage', 'unassign_stoppage_btn'], [$this->baru]);
+    $id = DB::table('assign_stoppage_to_vehicle')->where('vehicle_id', $this->other)->where('unassigned', 0)->where('academy_id', $this->baru)->value('assign_stoppage_id');
+
+    Livewire::test(RoutePage::class, ['vehicle' => $this->other])->call('confirmUnassign', $id)->call('unassign')->assertRedirect(route('stoppages.assigned'));
+});
+
+it('R3 (owner): on another academy vehicle a user moves and unassigns only the stops of their academies', function () {
+    $mine = Legacy::assignStop($this->other, $this->baru, 'Baru Stop', 30.96, 76.56, 2);
+    $theirs = DB::table('assign_stoppage_to_vehicle')->where('vehicle_id', $this->other)->where('academy_id', $this->cheema)->value('assign_stoppage_id');
+    routeSignIn(['assignstoppage', 'updateassignstoppage', 'unassign_stoppage_btn'], [$this->baru]);
+
+    $page = Livewire::test(RoutePage::class, ['vehicle' => $this->other])->assertSee('Cheema Stop');
+    $page->call('confirmUnassign', $theirs)->assertForbidden();
+    Livewire::test(RoutePage::class, ['vehicle' => $this->other])->call('move', ($this->row)($mine, $this->other)->assign_stoppage_id, 'up')
+        ->assertDispatched('toast', tone: 'warning');
+    expect(fn () => $this->assignments->unassign($theirs, $this->other, 1, [$this->baru]))->toThrow(StoppageRefused::class);
+
+    routeSignIn(['assignstoppage', 'unassign_stoppage_btn'], [$this->cheema]); // the vehicle's own academy: every stop
+    Livewire::test(RoutePage::class, ['vehicle' => $this->other])->call('confirmUnassign', ($this->row)($mine, $this->other)->assign_stoppage_id)->assertOk();
+});
+
+it('refuses the files without their slug, and another academy\'s stoppage and route by URL', function () {
+    routeSignIn(['assign_stoppage'], [$this->baru]);
+    $this->get(route('stoppages.export'))->assertForbidden();
+    $this->get(route('stoppages.route.print', $this->bus))->assertForbidden();
+    $this->get(route('stoppages.route.export', $this->bus))->assertForbidden();
+
+    routeSignIn(['stoppage', 'updatestoppage', 'assignstoppage'], [$this->cheema]);
+    $this->get(route('stoppages.edit', $this->a))->assertNotFound();
+    $this->get(route('stoppages.route.print', $this->bus))->assertNotFound();
+    $this->get(route('stoppages.route.export', $this->bus))->assertNotFound();
+});
+
+it('R1: counts "Measure road" only when some leg still needs Google', function () {
+    config(['services.google_maps.key' => 'test-key']);
+    Http::fake(['*/directions/*' => Http::response(['status' => 'OK', 'routes' => [['legs' => [['distance' => ['value' => 2000], 'duration' => ['value' => 60]]],
+        'overview_polyline' => ['points' => 'p']]]])]);
+    $me = routeSignIn(['assignstoppage'], [$this->baru]);
+    Livewire::test(RoutePage::class, ['vehicle' => $this->bus]); // measures every leg
+    foreach (range(1, \App\Livewire\Stoppages\RoutePage::MEASURE_LIMIT) as $i) {
+        \Illuminate\Support\Facades\RateLimiter::hit('stoppage-measure:'.$me, 3600);
+    }
+
+    Livewire::test(RoutePage::class, ['vehicle' => $this->bus])->assertNotDispatched('toast')->assertSee('6.0 km');
 });
